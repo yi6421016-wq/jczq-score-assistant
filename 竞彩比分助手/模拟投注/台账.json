@@ -3265,8 +3265,8 @@
     "odds": 6.5,
     "kickoff": "2026-11-29 15:30",
     "score_pred": "1-0",
-    "score": "",
-    "hit": null
+    "score": "1:4",
+    "hit": false
    },
    {
     "no": "周日008",
@@ -3310,17 +3310,17 @@
     "odds": 1.4,
     "kickoff": "2026-11-29 15:00",
     "score_pred": "1-0",
-    "score": "",
-    "hit": null
+    "score": "4:1",
+    "hit": true
    }
   ],
   "odds": 1.4,
   "p": 0.6563,
   "stake": 30.0,
   "ev": -0.0812,
-  "status": "待结算",
-  "payout": 0.0,
-  "settled": ""
+  "status": "中",
+  "payout": 42.0,
+  "settled": "2026-11-29 19:45:05"
  },
  {
   "id": "M20261129-N2",
