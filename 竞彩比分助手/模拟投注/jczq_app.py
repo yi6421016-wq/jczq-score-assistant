@@ -287,6 +287,10 @@ def _attrs(tag):
     return dict(ATTR_RE.findall(tag))
 
 
+def _has_single(chunk):
+    return bool(re.search(r'class="[^"]*\bico-dg\b[^"]*"', chunk))
+
+
 def parse_matches(page):
     """从 500 竞彩交易页解析：场次、联赛、对阵、开球、不让球胜平负赔率、完场比分。"""
     out = []
@@ -303,13 +307,17 @@ def parse_matches(page):
         lg = lg.group(1).strip() if lg else ""
 
         # 让球列与赔率行按顺序一一对应；每行取一组胜平负赔率
-        rang = re.findall(r'class="[^"]*itm-rangA(\d)"[^>]*title="([^"]*)"', tr)
+        rang = list(re.finditer(r'class="[^"]*itm-rangA(\d)"[^>]*title="([^"]*)"', tr))
         rows = re.findall(r'<div class="betbtn-row[^"]*">(.*?)</div>', tr, re.S)
         markets = []
-        for idx, title in rang:
+        for rm in rang:
+            idx, title = rm.groups()
             i = int(idx) - 1
             if i >= len(rows):
                 continue
+            end = tr.find("</p>", rm.end())
+            cell = tr[rm.start():end + 4 if end >= 0 else rm.end()]
+            single = _has_single(cell)
             row = [None, None, None]
             for tag in re.findall(r"<p [^>]*>", rows[i]):
                 pa = _attrs(tag)
@@ -324,11 +332,13 @@ def parse_matches(page):
                 continue
             if any(mk["h"] == h for mk in markets):
                 continue
-            markets.append({"h": h, "odds": row})
+            markets.append({"h": h, "odds": row, "single": single})
         odds = [None, None, None]
+        single = None
         for mk in markets:
             if mk["h"] == 0:
                 odds = mk["odds"]
+                single = mk["single"]
                 break
         hc = next((mk for mk in markets if mk["h"] != 0), None)
 
@@ -344,7 +354,7 @@ def parse_matches(page):
         out.append({
             "no": no, "num": re.sub(r"\D", "", no) or no,
             "league": lg, "home": m.group(1), "away": n.group(1),
-            "kickoff": kick, "odds": odds, "score": score,
+            "kickoff": kick, "odds": odds, "score": score, "single": single,
             "fid": a.get("data-fixtureid", ""), "hc": hc,
         })
     # 去重
@@ -380,7 +390,8 @@ def parse_bqc(page):
         m = re.search(r'class="[^"]*betbtn-ok[^"]*"[^>]*data-type="bqc"[^>]*data-value="([^"]+)"', tr)
         res = m.group(1) if m else None
         if vals or res:
-            out[no] = {"odds": [vals.get(k) for k in HF_VALUES], "result": res}
+            out[no] = {"odds": [vals.get(k) for k in HF_VALUES], "result": res,
+                       "single": _has_single(tr)}
     return out
 
 
@@ -424,7 +435,7 @@ def parse_bf(page):
         m = re.search(r'class="[^"]*betbtn-ok[^"]*"[^>]*data-type="bf"[^>]*data-value="([^"]+)"', chunk)
         res = m.group(1) if m else None
         if len(odds) >= 20 or res:
-            out[no] = {"odds": odds, "result": res}
+            out[no] = {"odds": odds, "result": res, "single": _has_single(chunk)}
     return out
 
 
@@ -443,7 +454,7 @@ def fetch_bf(day):
 
 
 def parse_jqs(page):
-    """解析总进球页：每场 0—7+ 共 8 档赔率。返回 {场次: {进球数: 赔率}}。"""
+    """解析总进球页，返回 {场次: {"odds": {进球数: 赔率}, "single": bool}}。"""
     starts = [m.start() for m in BF_ROW_RE.finditer(page)]
     out = {}
     for i, s in enumerate(starts):
@@ -459,7 +470,7 @@ def parse_jqs(page):
             except Exception:
                 continue
         if len(vals) >= 6:
-            out[no] = vals
+            out[no] = {"odds": vals, "single": _has_single(chunk)}
     return out
 
 
@@ -528,6 +539,7 @@ def fetch_day(day, quiet=False, attempts=4, wait=5):
                             continue
                         if b.get("odds"):
                             r["bq_odds"] = b["odds"]
+                        r["bq_single"] = b.get("single")
                         if b.get("result"):
                             r["bq_result"] = b["result"]
                     if not quiet and bq:
@@ -541,6 +553,7 @@ def fetch_day(day, quiet=False, attempts=4, wait=5):
                             continue
                         if b.get("odds") and len(b["odds"]) >= 20:
                             r["bf_odds"] = b["odds"]
+                        r["bf_single"] = b.get("single")
                         if b.get("result"):
                             r["bf_result"] = b["result"]
                     if not quiet and bf:
@@ -550,7 +563,8 @@ def fetch_day(day, quiet=False, attempts=4, wait=5):
                     for r in same:
                         o = jq.get(r["no"])
                         if o:
-                            r["jq_odds"] = {str(k): v for k, v in o.items()}
+                            r["jq_odds"] = {str(k): v for k, v in o["odds"].items()}
+                            r["jq_single"] = o.get("single")
                     if not quiet and jq:
                         got = sum(1 for r in same if r.get("jq_odds"))
                         log("总进球赔率：%d/%d 场" % (got, len(same)))

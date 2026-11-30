@@ -12,6 +12,8 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import single_eligibility as SE
+
 BASE = Path(os.environ.get("SIMBANK_HOME") or (Path.home() / "竞彩比分助手"))
 SIM = Path(os.environ.get("SIMBANK_DIR") or (BASE / "模拟投注"))
 LEDGER = SIM / "台账.json"
@@ -89,6 +91,8 @@ def opt(no, play, code, label, p, odds):
 
 
 def options_for(play, m):
+    if not SE.single_allowed(m, play):
+        return []
     out = []
     if play == "胜平负":
         for k in range(3):
@@ -134,6 +138,7 @@ def build_pool(day, refresh=True, cutoff=None):
         except Exception as e:
             log("实时抓取失败，改用已封存数据：%s" % e)
     if rows:
+        SE.save_eligibility(day, rows)
         pool = [J.predict_match(dict(r)) for r in rows]
     else:
         data = J.load_day(day)
@@ -141,6 +146,7 @@ def build_pool(day, refresh=True, cutoff=None):
             raise RuntimeError("%s 没有数据，先跑一次 --daily" % day)
         pool = data["matches"]
         source = "封存数据 %s" % str(data.get("sealed_at", ""))[:16]
+    SE.apply_eligibility(pool, SE.load_eligibility(day))
     cutoff = cutoff or (datetime.now() + timedelta(minutes=15))
     pool = [m for m in pool
             if m.get("odds") and len(m["odds"]) == 3
@@ -151,7 +157,7 @@ def build_pool(day, refresh=True, cutoff=None):
     return pool, source
 
 
-def best_ticket(spec, pool, used):
+def best_ticket(spec, pool, used, min_edge=0.0):
     """used 存 (场次, 玩法) 对：同一场可以出现在不同玩法里，但同场同玩法不重复。"""
     best = None
     relaxes = (1.0,) if spec.get("hard") else (1.0, 0.75, 0.55)
@@ -176,7 +182,9 @@ def best_ticket(spec, pool, used):
                     P *= o["p"]
                 if O < lo or O > spec["hi"]:
                     continue
-                ev = P * O
+                ev = P * O - 1.0
+                if ev <= min_edge:
+                    continue
                 # 半全场按命中率优先（objective=p），其余玩法仍按 EV 最优。
                 score = P if spec.get("objective") == "p" else ev
                 if best is None:
@@ -190,6 +198,19 @@ def best_ticket(spec, pool, used):
     if best:
         best.pop("_s", None)
     return best
+
+
+def write_plan(day, source, bets, status="bet", reason="", voided=None):
+    SIM.mkdir(parents=True, exist_ok=True)
+    plan_file = SIM / ("方案_%s.json" % day)
+    payload = {"day": day, "source": source, "budget": BUDGET,
+               "status": status, "bets": bets}
+    if reason:
+        payload["reason"] = reason
+    if voided is not None:
+        payload["voided"] = voided
+    plan_file.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    return plan_file
 
 
 def cmd_plan(args):
@@ -216,8 +237,11 @@ def cmd_plan(args):
     else:
         pool, source = build_pool(day, refresh=not args.no_refresh)
     if not pool:
-        log("%s 没有可投场次，今天不出票" % day)
-        return 1
+        reason = "%s 没有具备单关资格的可投场次，今天不出票" % day
+        log(reason)
+        write_plan(day, source, [], status="no_bet", reason=reason)
+        cmd_report(argparse.Namespace(quiet=True))
+        return 0
     used, out = set(), []
     stamp = day.replace("-", "")
     for tid in ORDER:
@@ -250,17 +274,43 @@ def cmd_plan(args):
             bet["backfill"] = True
         out.append(bet)
     if not out:
-        log("今天没有生成任何票")
-        return 1
+        reason = "没有同时满足单关资格、概率与正期望条件的组合，今天不出票"
+        log(reason)
+        write_plan(day, source, [], status="no_bet", reason=reason)
+        cmd_report(argparse.Namespace(quiet=True))
+        return 0
     bets = [b for b in bets if b.get("day") != day] + out
     save_ledger(bets)
-    plan_file = SIM / ("方案_%s.json" % day)
-    plan_file.write_text(json.dumps({"day": day, "source": source, "budget": BUDGET,
-                                     "bets": out}, ensure_ascii=False, indent=1),
-                         encoding="utf-8")
+    write_plan(day, source, out)
     total = sum(b["stake"] for b in out)
     log("%s 出票 %d 注，合计 %.0f 元（%s）" % (day, len(out), total, source))
     cmd_report(argparse.Namespace(quiet=True))
+    return 0
+
+
+def cmd_audit(args):
+    day = args.day or datetime.now().strftime("%Y-%m-%d")
+    rows = SE.load_eligibility(day)
+    if not rows:
+        log("%s 没有单关资格侧库，先抓取资格再审计" % day)
+        return 1
+    bets = load_ledger()
+    changed = SE.audit_bets(bets, rows)
+    if changed:
+        save_ledger(bets)
+    day_bets = [b for b in bets if b.get("day") == day]
+    active = [b for b in day_bets if b.get("status") != "作废"]
+    voided = [b for b in day_bets if b.get("status") == "作废"]
+    plan_path = SIM / ("方案_%s.json" % day)
+    source = "单关资格审计"
+    if plan_path.exists():
+        try:
+            source = json.loads(plan_path.read_text(encoding="utf-8")).get("source", source)
+        except (OSError, ValueError):
+            pass
+    write_plan(day, source, active, status="bet" if active else "no_bet", voided=voided)
+    cmd_report(argparse.Namespace(quiet=True))
+    log("%s 单关审计：作废 %d 注，保留 %d 注" % (day, len(voided), len(active)))
     return 0
 
 
@@ -395,6 +445,7 @@ def cmd_report(args):
     bets = load_ledger()
     settled = [b for b in bets if b.get("status") in ("中", "未中")]
     pending = [b for b in bets if b.get("status") == "待结算"]
+    voided = [b for b in bets if b.get("status") == "作废"]
     stake = sum(b["stake"] for b in settled)
     payout = sum(b["payout"] for b in settled)
     profit = payout - stake
@@ -412,6 +463,9 @@ def cmd_report(args):
     for b in pending:
         d = daily.setdefault(b["day"], {"stake": 0.0, "payout": 0.0, "win": 0, "n": 0})
         d["pending"] = d.get("pending", 0) + b["stake"]
+    for b in voided:
+        d = daily.setdefault(b["day"], {"stake": 0.0, "payout": 0.0, "win": 0, "n": 0})
+        d["void"] = d.get("void", 0) + b["stake"]
 
     plays = {}
     for b in settled:
@@ -426,6 +480,8 @@ def cmd_report(args):
             return '<span class="bd win">中</span>'
         if b["status"] == "未中":
             return '<span class="bd lose">未中</span>'
+        if b["status"] == "作废":
+            return '<span class="bd void">作废</span>'
         return '<span class="bd pend">待结算</span>'
 
     def leg_rows(b):
@@ -441,7 +497,7 @@ def cmd_report(args):
         return rows
 
     def ticket_card(b):
-        return ('<div class="ticket"><div class="thead"><b>%s · %s %s%s</b>'
+        card = ('<div class="ticket"><div class="thead"><b>%s · %s %s%s</b>'
                 '<span>%s</span></div>'
                 '<div class="tmeta">赔率 <b>%.2f</b> · 联合概率 <b>%.2f%%</b> · 本金 <b>%.0f</b> 元'
                 ' · 中则返还 <b>%.0f</b> 元 · 期望 <b class="%s">%+.1f%%</b> %s</div>'
@@ -453,6 +509,9 @@ def cmd_report(args):
                    b["stake"], b["stake"] * b["odds"],
                    "pos" if b.get("ev", 0) > 0 else "neg", b.get("ev", 0) * 100,
                    badge(b), leg_rows(b)))
+        if b.get("status") == "作废":
+            return ('<div class="note">作废原因：%s</div>' % b.get("void_reason", "不具备单关资格")) + card
+        return card
 
     today = datetime.now().strftime("%Y-%m-%d")
     todays = [b for b in sorted(bets, key=lambda x: x.get("created", "")) if b.get("day") == today]
@@ -496,13 +555,19 @@ def cmd_report(args):
         v = daily[d]
         pl = v["payout"] - v["stake"]
         cls = "pos" if pl > 0 else ("neg" if pl < 0 else "")
-        pend = v.get("pending", 0)
+        pend = v.get("pending")
+        void = v.get("void", 0)
+        parts = []
+        if pend:
+            parts.append("%.0f（待）" % pend)
+        if void:
+            parts.append("作废 %.0f" % void)
+        pend_txt = " / ".join(parts) if parts else "—"
         day_rows += ('<tr><td class="mono">%s%s</td><td class="num">%.0f</td>'
                      '<td class="num">%.0f</td><td class="num %s">%+.2f</td>'
                      '<td class="num">%d/%d</td><td class="num">%s</td></tr>'
                      % (d, ' <span class="bd bf">补录</span>' if d in bf_days else "",
-                        v["stake"], v["payout"], cls, pl, v["win"], v["n"],
-                        ("%.0f（待）" % pend) if pend else "—"))
+                        v["stake"], v["payout"], cls, pl, v["win"], v["n"], pend_txt))
 
     play_rows = ""
     for name in ("胜平负", "比分", "总进球", "半全场"):
@@ -565,7 +630,7 @@ tr:last-child td{border-bottom:none}
 .ok{color:#0f9d58;font-weight:700}.no{color:#d93025;font-weight:700}
 .bd{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px}
 .bd.win{background:#e6f4ea;color:#0f9d58}.bd.lose{background:#fdecea;color:#d93025}
-.bd.pend{background:#fff4e5;color:#b26a00}.bd.bf{background:#eef2ff;color:#2f6fed}
+.bd.pend{background:#fff4e5;color:#b26a00}.bd.void{background:#f1f3f5;color:#5f6670}.bd.bf{background:#eef2ff;color:#2f6fed}
 .curve{width:100%%;height:180px;background:#fff;border:1px solid #e8eaee;border-radius:10px}
 .curve .line{fill:none;stroke:#2f6fed;stroke-width:2}
 .curve .zero{stroke:#d5d8dd;stroke-dasharray:4 4}
@@ -601,7 +666,7 @@ footer{color:#a9aeb8;font-size:12px;margin-top:26px}
 %(settle_empty)s</div>
 <h2>每日汇总</h2>
 <div class="ticket"><table><thead><tr><th>日期</th><th>投入</th><th>返还</th>
-<th>盈亏</th><th>中票</th><th>待结算</th></tr></thead><tbody>%(day_rows)s</tbody></table></div>
+<th>盈亏</th><th>中票</th><th>待结算/作废</th></tr></thead><tbody>%(day_rows)s</tbody></table></div>
 <h2>玩法分布</h2>
 <div class="ticket"><table><thead><tr><th>玩法</th><th>票数</th><th>投入</th>
 <th>返还</th><th>回报率</th><th>返还/投入</th></tr></thead><tbody>%(play_rows)s</tbody></table></div>
@@ -611,7 +676,7 @@ footer{color:#a9aeb8;font-size:12px;margin-top:26px}
 11-07 的票仍是旧规则（胜平负 2 串 1），11-08 起正常盘改为两注单关，少一层串关、命中率不被平方。
 11-16 为补录：当天定时任务因程序路径失效未出票，事后用当日封存赛事数据按同一规则重算，票面标注「补录」，兑奖照常按赛果结算。
 所有票按“模型概率 × 赔率”取最优，不再为凑赔率反向选腿。同一场的不同玩法可以同时出票，同场同玩法不重复。
-当天可投场次不足时（如只有 1—2 场）只出能凑齐的注，总金额会低于 100 元。兑奖按竞彩规则：全中返还 = 本金 × 赔率乘积。
+当天可投场次不足时（如只有 1—2 场）只出能凑齐的注，总金额会低于 100 元。只出明确标注“开售单关”的对应玩法；单关资格未知或没有单关时跳过，不为出票放宽概率与正期望门槛。作废票保留在台账中，但不计入命中率与盈亏。兑奖按竞彩规则：全中返还 = 本金 × 赔率乘积。
 全部为模拟记录，不构成投注建议。</div>
 <footer>生成于 %(at)s · 台账 %(ledger)s</footer>
 </div></body></html>""" % {
@@ -635,7 +700,7 @@ footer{color:#a9aeb8;font-size:12px;margin-top:26px}
     HTML.write_text(doc, encoding="utf-8")
 
     with open(CSV_OUT, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["编号", "日期", "类型", "玩法", "串法", "本金", "赔率", "联合概率",
                     "状态", "返还", "盈亏", "兑奖时间", "腿", "来源"])
         for b in sorted(bets, key=lambda x: (x["day"], x["id"])):
@@ -676,6 +741,9 @@ def main(argv=None):
     s.add_argument("--quiet", action="store_true")
     r = sub.add_parser("report", help="重出战绩页")
     r.add_argument("--quiet", action="store_true")
+    au = sub.add_parser("audit", help="按单关资格侧库作废不可投的待结算票")
+    au.add_argument("--day")
+    au.add_argument("--quiet", action="store_true")
     d = sub.add_parser("daily", help="定时任务入口：兑奖 + 出票 + 战绩")
     d.add_argument("--no-refresh", action="store_true")
     d.add_argument("--quiet", action="store_true")
@@ -699,6 +767,10 @@ def main(argv=None):
             return cmd_settle(a)
         if a.cmd == "report":
             return cmd_report(a)
+        if a.cmd == "audit":
+            if READ_ONLY:
+                return _refuse_write()
+            return cmd_audit(a)
         if a.cmd == "daily":
             if READ_ONLY:
                 return _refuse_write()

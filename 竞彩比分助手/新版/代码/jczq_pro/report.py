@@ -5,7 +5,8 @@ import html
 from .config import DC_RHO, MARKET_SCORE_SHARE, PRO_REPORT
 
 NAME_CN = {"dc": "Dixon-Coles", "elo": "Elo 评分", "xg": "xG 射门",
-           "ml": "机器学习", "ens": "四模型集成", "mkt_score": "市场比分盘"}
+           "ml": "机器学习", "ens": "四模型集成", "mkt_score": "市场比分盘",
+           "cal": "校准集成"}
 PICK_COLOR = {"主胜": "#d94b4b", "平局": "#8a94a6", "客胜": "#3f74c9"}
 
 CSS = """
@@ -196,7 +197,7 @@ def render_daily(result, summary=None):
 
 def _metrics_table(summary, compact=False):
     models = summary.get("models", {})
-    order = [k for k in ("dc", "elo", "xg", "ml", "ens", "mkt_score", "market")
+    order = [k for k in ("dc", "elo", "xg", "ml", "ens", "cal", "mkt_score", "market")
              if k in models]
     if not order:
         return ""

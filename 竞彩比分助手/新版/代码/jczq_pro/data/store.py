@@ -43,6 +43,25 @@ def _from_cn(day, raw, source):
     bf = raw.get("bf_odds")
     if not (isinstance(bf, dict) and len(bf) >= 20):
         bf = None
+    hc = raw.get("hc")
+    if not (isinstance(hc, dict)
+            and isinstance(hc.get("h"), (int, float))
+            and isinstance(hc.get("odds"), list) and len(hc["odds"]) == 3
+            and all(isinstance(x, (int, float)) and x > 1.0 for x in hc["odds"])):
+        hc = None
+    else:
+        hc_single = hc.get("single")
+        hc = {"h": hc["h"], "odds": list(hc["odds"])}
+        if hc_single is not None:
+            hc["single"] = hc_single is True
+    jq = raw.get("jq_odds")
+    if not (isinstance(jq, dict) and len(jq) >= 6
+            and all(isinstance(v, (int, float)) and v > 1.0 for v in jq.values())):
+        jq = None
+    bq = raw.get("bq_odds")
+    if not (isinstance(bq, list) and len(bq) == 9
+            and all(isinstance(x, (int, float)) and x > 1.0 for x in bq)):
+        bq = None
     return {
         "date": ts.date().isoformat(),
         "ts": ts,
@@ -51,7 +70,14 @@ def _from_cn(day, raw, source):
         "home": home, "away": away,
         "home_key": canon(home), "away_key": canon(away),
         "odds": odds,
+        "single": raw.get("single") if raw.get("single") is not None else None,
         "bf_odds": bf,
+        "bf_single": raw.get("bf_single") if raw.get("bf_single") is not None else None,
+        "hc": hc,
+        "jq_odds": jq,
+        "jq_single": raw.get("jq_single") if raw.get("jq_single") is not None else None,
+        "bq_odds": bq,
+        "bq_single": raw.get("bq_single") if raw.get("bq_single") is not None else None,
         "score": score,
         "shots": None,
         "xg": None,
@@ -107,6 +133,16 @@ def _merge(a, b):
         a["odds"] = b["odds"]
     if a.get("bf_odds") is None and b.get("bf_odds") is not None:
         a["bf_odds"] = b["bf_odds"]
+    if a.get("hc") is None and b.get("hc") is not None:
+        a["hc"] = b["hc"]
+    elif a.get("hc") and b.get("hc") and a["hc"].get("single") is None:
+        a["hc"]["single"] = b["hc"].get("single")
+    for k in ("single", "bf_single", "jq_single", "bq_single"):
+        if a.get(k) is None and b.get(k) is not None:
+            a[k] = b[k]
+    for k in ("jq_odds", "bq_odds"):
+        if a.get(k) is None and b.get(k) is not None:
+            a[k] = b[k]
     return a
 
 

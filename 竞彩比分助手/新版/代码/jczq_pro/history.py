@@ -19,6 +19,12 @@ class HistoryState:
     def played(self, team):
         return len(self.matches[team])
 
+    def rest_days(self, team, ts):
+        ms = self.matches.get(team)
+        if not ms:
+            return None
+        return (ts.date() - ms[-1]["ts"].date()).days
+
     def rolling(self, team, n=5, decay=XG_DECAY):
         ms = self.matches[team][-n:]
         if not ms:
@@ -78,7 +84,7 @@ class HistoryState:
             lg = m.get("league", "")
             self.xg_league[lg][0] += xg[0]
             self.xg_league[lg][1] += xg[1]
-            self.xg_league[lg][2] += 2
+            self.xg_league[lg][2] += 1
 
         for team, gf, ga_, home, xf, xa in (
             (h, gh, ga, True, xg[0] if xg else None, xg[1] if xg else None),

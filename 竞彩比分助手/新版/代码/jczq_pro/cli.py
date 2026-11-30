@@ -99,12 +99,13 @@ def cmd_backtest(args):
     print(f"\n评估 {summary['n_matches']} 场 · {summary['from']} 至 {summary['to']}")
     print(f"{'模型':<14}{'覆盖':>6}{'LogLoss':>10}{'Brier':>8}{'1X2命中':>9}"
           f"{'Top1':>8}{'Top3':>8}{'Top5':>8}")
-    for key in ("dc", "elo", "xg", "ml", "ens", "mkt_score", "market"):
+    for key in ("dc", "elo", "xg", "ml", "ens", "cal", "mkt_score", "market"):
         v = models.get(key)
         if not v or not v.get("n"):
             continue
         name = {"dc": "Dixon-Coles", "elo": "Elo", "xg": "xG", "ml": "机器学习",
-                "ens": "集成", "mkt_score": "市场比分盘", "market": "市场去水"}[key]
+                "ens": "集成", "cal": "校准集成", "mkt_score": "市场比分盘",
+                "market": "市场去水"}[key]
         print(f"{name:<14}{v['coverage']:>6.0%}{v['logloss']:>10.4f}{v['brier']:>8.4f}"
               f"{v['acc']:>9.2%}"
               f"{_top_cell(v, 1):>8}{_top_cell(v, 3):>8}{_top_cell(v, 5):>8}")

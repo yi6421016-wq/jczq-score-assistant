@@ -29,6 +29,8 @@ case "$MODE" in
     python "$APP" --daily; rc=$?
     python "$APP" --pro-daily --no-backtest
     python "$APP" --pro-recommend --no-open
+    python "$JCZQ_HOME/模拟投注/plan_a.py" "$(date +%F)" || rc=1
+    python "$JCZQ_HOME/模拟投注/odds_capture.py" "$(date +%F)" || rc=1
     ;;
   simbank)
     python "$JCZQ_HOME/模拟投注/simbank.py" daily; rc=$?

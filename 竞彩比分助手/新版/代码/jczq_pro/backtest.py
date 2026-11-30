@@ -6,6 +6,7 @@ import math
 import numpy as np
 from scipy.optimize import minimize
 
+from .calibration import MarketCalibrator, handicap_probs, handicap_result
 from .config import (ENSEMBLE_PRIOR, MARKET_SCORE_SHARE, ML_MIN_TRAIN,
                      ML_RETRAIN_EVERY, PRO_DATA)
 from .data.store import load_day, load_unified
@@ -18,7 +19,7 @@ from .models.elo import EloModel
 from .models.ml import LeagueEncoder, MLModel, feature_row
 from .models.xg import XGModel
 
-MODELS = ("dc", "elo", "xg", "ml", "ens", "mkt_score")
+MODELS = ("dc", "elo", "xg", "ml", "ens", "mkt_score", "cal")
 
 
 def predict_all(m, state, ml, prior=None):
@@ -90,9 +91,10 @@ def _record(m, outs):
         if bf:
             probs["mkt_score"] = list(matrix_1x2(bf))
             score_top["mkt_score"] = [s for s, _ in top_scores(bf, 5)]
-    return {
-        "date": m["date"], "league": m.get("league", ""),
+    rec = {
+        "date": m["date"], "no": m.get("no", ""), "league": m.get("league", ""),
         "home": m["home"], "away": m["away"], "score": m["score"],
+        "odds": m.get("odds"),
         "score_norm": m["score"].replace(":", "-"),
         "result": idx, "source": m.get("source", ""),
         "probs": probs,
@@ -101,6 +103,62 @@ def _record(m, outs):
         "score_share": score_share,
         "notes": {k: o.note for k, o in outs.items()},
     }
+    hc = m.get("hc")
+    if hc:
+        line = hc["h"]
+        rec["hc_line"] = line
+        rec["hc_odds"] = list(hc["odds"])
+        rec["hc_market"] = list(shin(hc["odds"])[0])
+        rec["hc_probs"] = {
+            k: handicap_probs(o.matrix, line)
+            for k, o in outs.items() if o.available and o.matrix
+        }
+        rec["hc_result"] = handicap_result(m["score"], line)
+    return rec
+
+
+def calibrate_record(rec, calibrator):
+    if "ens" in rec["probs"] and "market" in rec["probs"]:
+        rec["probs"]["cal"] = calibrator.calibrate(
+            "spf", rec["probs"]["ens"], rec["probs"]["market"])
+    if "ens" in rec.get("hc_probs", {}) and "hc_market" in rec:
+        rec["hc_probs"]["cal"] = calibrator.calibrate(
+            "hc", rec["hc_probs"]["ens"], rec["hc_market"])
+
+
+def update_calibrator(rec, calibrator):
+    if "ens" in rec["probs"] and "market" in rec["probs"]:
+        calibrator.add("spf", rec["probs"]["ens"], rec["probs"]["market"], rec["result"])
+    if "ens" in rec.get("hc_probs", {}) and "hc_market" in rec:
+        calibrator.add("hc", rec["hc_probs"]["ens"], rec["hc_market"], rec["hc_result"])
+
+
+def calibrator_from_records(records):
+    calibrator = MarketCalibrator()
+    for rec in records:
+        update_calibrator(rec, calibrator)
+    return calibrator
+
+
+def prediction_value(m, outs, calibrator):
+    ens = outs.get("ens")
+    if not ens or not ens.available:
+        return None
+    market = shin(m["odds"])[0] if m.get("odds") else None
+    value = {
+        "spf_probs": calibrator.calibrate("spf", list(ens.probs), market) if market else None,
+        "spf_odds": m.get("odds"),
+        "single": m.get("single"),
+        "hc": m.get("hc"),
+        "hc_single": (m.get("hc") or {}).get("single"),
+        "hc_probs": None,
+    }
+    hc = m.get("hc")
+    if hc and ens.matrix:
+        hc_market = shin(hc["odds"])[0]
+        hc_raw = handicap_probs(ens.matrix, hc["h"])
+        value["hc_probs"] = calibrator.calibrate("hc", hc_raw, hc_market)
+    return value
 
 
 def replay(unified, cutoff=None, evaluate_from=None, log=print):
@@ -108,28 +166,46 @@ def replay(unified, cutoff=None, evaluate_from=None, log=print):
     state = HistoryState()
     ml = MLModel(enc)
     rows, records, recent = [], [], []
+    calibrator = MarketCalibrator()
     prior = dict(ENSEMBLE_PRIOR)
-    for m in unified:
+    i = 0
+    while i < len(unified):
+        m = unified[i]
         if cutoff and m["ts"] >= cutoff:
             break
-        labelled = bool(m.get("score"))
-        if labelled and m.get("odds"):
-            if m.get("source") in ("sealed", "backfill"):
-                if len(recent) % 20 == 0 and len(recent) >= 80:
-                    prior = _rolling_prior(recent, ENSEMBLE_PRIOR)
-                outs = predict_all(m, state, ml, prior=prior)
-                rec = _record(m, outs)
-                recent.append(rec)
-                recent = recent[-220:]
-                if (not evaluate_from or m["date"] >= evaluate_from) and outs["ens"].available:
-                    records.append(rec)
-            label = result_index(m["score"])
-            if label is not None:
-                rows.append((feature_row(m, state, enc), label))
-        state.update(m)
+        j = i + 1
+        while j < len(unified) and unified[j]["ts"] == m["ts"]:
+            j += 1
+        batch = unified[i:j]
+        if any(x.get("score") and x.get("odds")
+               and x.get("source") in ("sealed", "backfill") for x in batch):
+            if len(recent) % 20 == 0 and len(recent) >= 80:
+                prior = _rolling_prior(recent, ENSEMBLE_PRIOR)
+        pending_rows = []
+        for item in batch:
+            labelled = bool(item.get("score"))
+            if labelled and item.get("odds"):
+                if item.get("source") in ("sealed", "backfill"):
+                    outs = predict_all(item, state, ml, prior=prior)
+                    rec = _record(item, outs)
+                    calibrate_record(rec, calibrator)
+                    if item.get("source") == "sealed":
+                        update_calibrator(rec, calibrator)
+                        recent.append(rec)
+                        recent = recent[-220:]
+                    if ((not evaluate_from or item["date"] >= evaluate_from)
+                            and outs["ens"].available):
+                        records.append(rec)
+                label = result_index(item["score"])
+                if label is not None:
+                    pending_rows.append((feature_row(item, state, enc), label))
+        for item in batch:
+            state.update(item)
+        rows.extend(pending_rows)
         if len(rows) >= ML_MIN_TRAIN and (
                 ml.clf is None or len(rows) % ML_RETRAIN_EVERY == 0):
             ml.train(rows)
+        i = j
     return state, ml, rows, records, recent
 
 
@@ -142,7 +218,7 @@ def _brier(probs, idx):
     return sum((p - (1.0 if i == idx else 0.0)) ** 2 for i, p in enumerate(probs))
 
 
-def summarize(records):
+def summarize(records, include_sources=True):
     n = len(records)
     out = {"n_matches": n,
            "from": min((r["date"] for r in records), default=None),
@@ -192,6 +268,12 @@ def summarize(records):
     # 各模型分歧
     out["disagree"] = round(float(np.mean([
         int(len(set(r["picks"].values())) > 1) for r in records if "ens" in r["probs"]])), 3)
+    if include_sources:
+        out["sources"] = {
+            src: summarize([r for r in records if r.get("source") == src],
+                           include_sources=False)
+            for src in sorted({r.get("source", "unknown") for r in records})
+        }
     return out
 
 
@@ -233,6 +315,7 @@ def predict_day(day, log=print):
     cutoff = min(m["ts"] for m in pending)
     state, ml, rows, _, recent = replay(unified, cutoff=cutoff, log=log)
     prior = _rolling_prior(recent, ENSEMBLE_PRIOR)
+    calibrator = calibrator_from_records(recent)
     out = []
     for m in sorted(pending, key=lambda x: x["ts"]):
         outs = predict_all(m, state, ml, prior=prior)
@@ -253,6 +336,7 @@ def predict_day(day, log=print):
             "home": m["home"], "away": m["away"],
             "odds": m.get("odds"),
             "market": [round(x, 4) for x in market] if market else None,
+            "value": prediction_value(m, outs, calibrator),
             "models": {k: o.to_dict() for k, o in outs.items()},
             "score_top": score_top,
             "score_share": score_share,

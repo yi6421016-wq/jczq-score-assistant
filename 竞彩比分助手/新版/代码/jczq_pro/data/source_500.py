@@ -6,17 +6,23 @@ import subprocess
 import time
 import urllib.request
 
-from ..config import PRO_DATA, SOURCE, UA
+from ..config import HF_VALUES, PRO_DATA, SOURCE, UA
 
 TR_RE = re.compile(r'<tr class="bet-tb-tr[^"]*"(.*?)</tr>', re.S)
 BF_ROW_RE = re.compile(r'<tr class="bet-tb-tr[^"]*"')
 ATTR_RE = re.compile(r'(data-[a-z]+)="([^"]*)"')
 WD = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 BF_SOURCE = "https://trade.500.com/jczq/?playid=271&g=2&date=%s"
+BQC_SOURCE = "https://trade.500.com/jczq/?playid=272&g=2&date=%s"
+JQS_SOURCE = "https://trade.500.com/jczq/?playid=270&g=2&date=%s"
 
 
 def _attrs(tag):
     return dict(ATTR_RE.findall(tag))
+
+
+def _has_single(chunk):
+    return bool(re.search(r'class="[^"]*\bico-dg\b[^"]*"', chunk))
 
 
 def http_get(url, timeout=15, tries=2):
@@ -73,13 +79,17 @@ def parse_matches(page):
             continue
         lg = re.search(r'zuqiu-\d+/"[^>]*>([^<]+)<', tr)
         lg = lg.group(1).strip() if lg else ""
-        rang = re.findall(r'class="[^"]*itm-rangA(\d)"[^>]*title="([^"]*)"', tr)
+        rang = list(re.finditer(r'class="[^"]*itm-rangA(\d)"[^>]*title="([^"]*)"', tr))
         rows = re.findall(r'<div class="betbtn-row[^"]*">(.*?)</div>', tr, re.S)
         markets = []
-        for idx, title in rang:
+        for rm in rang:
+            idx, title = rm.groups()
             i = int(idx) - 1
             if i >= len(rows):
                 continue
+            end = tr.find("</p>", rm.end())
+            cell = tr[rm.start():end + 4 if end >= 0 else rm.end()]
+            single = _has_single(cell)
             row = [None, None, None]
             for tag in re.findall(r"<p [^>]*>", rows[i]):
                 pa = _attrs(tag)
@@ -94,8 +104,9 @@ def parse_matches(page):
                 continue
             if any(mk["h"] == h for mk in markets):
                 continue
-            markets.append({"h": h, "odds": row})
+            markets.append({"h": h, "odds": row, "single": single})
         odds = next((mk["odds"] for mk in markets if mk["h"] == 0), [None, None, None])
+        single = next((mk["single"] for mk in markets if mk["h"] == 0), None)
         hc = next((mk for mk in markets if mk["h"] != 0), None)
         sc = re.search(r'class="score"[^>]*>([^<]*)<', tr)
         score = sc.group(1).strip() if sc else ""
@@ -107,7 +118,7 @@ def parse_matches(page):
         out.append({
             "no": no, "num": re.sub(r"\D", "", no) or no,
             "league": lg, "home": m.group(1), "away": n.group(1),
-            "kickoff": kick, "odds": odds, "score": score,
+            "kickoff": kick, "odds": odds, "score": score, "single": single,
             "fid": a.get("data-fixtureid", ""), "hc": hc,
         })
     seen, uniq = set(), []
@@ -120,7 +131,7 @@ def parse_matches(page):
 
 
 def parse_bf(page):
-    """解析比分玩法页：31 档赔率（含胜/平/负其它），返回 {场次: {比分: 赔率}}。"""
+    """解析比分玩法页，返回 {场次: {"odds": {比分: 赔率}, "single": bool}}。"""
     starts = [m.start() for m in BF_ROW_RE.finditer(page)]
     out = {}
     for i, s in enumerate(starts):
@@ -139,8 +150,80 @@ def parse_bf(page):
             if v and sp > 1.0:
                 odds[v] = sp
         if len(odds) >= 20:
-            out[no] = odds
+            out[no] = {"odds": odds, "single": _has_single(chunk)}
     return out
+
+
+def parse_bqc(page):
+    out = {}
+    for tr in TR_RE.findall(page):
+        a = _attrs(tr[:tr.find(">") + 1])
+        no = a.get("data-matchnum", "").strip()
+        if not no:
+            continue
+        vals = {}
+        for tag in re.findall(r"<p [^>]*>", tr):
+            pa = _attrs(tag)
+            if pa.get("data-type") != "bqc":
+                continue
+            try:
+                vals[pa.get("data-value", "")] = float(pa.get("data-sp", "0"))
+            except ValueError:
+                continue
+        odds = [vals.get(k) for k in HF_VALUES]
+        if sum(x is not None and x > 1.0 for x in odds) >= 6:
+            out[no] = {"odds": odds, "single": _has_single(tr)}
+    return out
+
+
+def parse_jqs(page):
+    out = {}
+    starts = [m.start() for m in BF_ROW_RE.finditer(page)]
+    for i, s in enumerate(starts):
+        chunk = page[s:starts[i + 1] if i + 1 < len(starts) else len(page)]
+        no = _attrs(chunk[:chunk.find(">") + 1]).get("data-matchnum", "").strip()
+        if not no:
+            continue
+        vals = {}
+        for tag in re.findall(r'<p [^>]*data-type="jqs"[^>]*>', chunk):
+            pa = _attrs(tag)
+            try:
+                vals[int(pa.get("data-value", "-1"))] = float(pa.get("data-sp", "0"))
+            except ValueError:
+                continue
+        if len(vals) >= 6:
+            out[no] = {"odds": vals, "single": _has_single(chunk)}
+    return out
+
+
+def fetch_bqc(day, log=print):
+    for i in range(2):
+        try:
+            page = http_get(BQC_SOURCE % day, timeout=10, tries=1)
+        except Exception as e:
+            if i == 1:
+                log(f"半全场赔率抓取失败：{e}")
+            continue
+        got = parse_bqc(page)
+        if got:
+            return got
+        time.sleep(1)
+    return {}
+
+
+def fetch_jqs(day, log=print):
+    for i in range(2):
+        try:
+            page = http_get(JQS_SOURCE % day, timeout=10, tries=1)
+        except Exception as e:
+            if i == 1:
+                log(f"总进球赔率抓取失败：{e}")
+            continue
+        got = parse_jqs(page)
+        if got:
+            return got
+        time.sleep(1)
+    return {}
 
 
 def fetch_bf(day, log=print):
@@ -179,10 +262,30 @@ def fetch_day(day, attempts=4, wait=5, log=print):
                 bf = fetch_bf(day, log=log)
                 if bf:
                     for r in same:
-                        if bf.get(r["no"]):
-                            r["bf_odds"] = bf[r["no"]]
+                        b = bf.get(r["no"])
+                        if b:
+                            r["bf_odds"] = b["odds"]
+                            r["bf_single"] = b["single"]
                     got = sum(1 for r in same if r.get("bf_odds"))
                     log(f"比分赔率：{got}/{len(same)} 场")
+                bq = fetch_bqc(day, log=log)
+                if bq:
+                    for r in same:
+                        b = bq.get(r["no"])
+                        if b:
+                            r["bq_odds"] = b["odds"]
+                            r["bq_single"] = b["single"]
+                    got = sum(1 for r in same if r.get("bq_odds"))
+                    log(f"半全场赔率：{got}/{len(same)} 场")
+                jq = fetch_jqs(day, log=log)
+                if jq:
+                    for r in same:
+                        j = jq.get(r["no"])
+                        if j:
+                            r["jq_odds"] = {str(k): v for k, v in j["odds"].items()}
+                            r["jq_single"] = j["single"]
+                    got = sum(1 for r in same if r.get("jq_odds"))
+                    log(f"总进球赔率：{got}/{len(same)} 场")
                 log(f"抓取完成：{len(same)} 场")
                 return same
             last = RuntimeError(f"页面 {len(page)} 字节，未解析到 {want} 比赛")
@@ -194,6 +297,8 @@ def fetch_day(day, attempts=4, wait=5, log=print):
 def save_day(day, matches, source=SOURCE):
     PRO_DATA.mkdir(parents=True, exist_ok=True)
     p = PRO_DATA / f"{day}.json"
+    if p.exists():
+        raise FileExistsError(f"赛前封存已存在，拒绝覆盖：{p}")
     p.write_text(json.dumps({
         "date": day, "sealed_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "source": source, "late": False, "matches": matches,

@@ -45,6 +45,8 @@ def feature_row(m, state, enc: LeagueEncoder):
     else:
         p1 = px = p2 = logr = NAN
     rh, ra = state.rolling(m["home_key"]), state.rolling(m["away_key"])
+    rest_h = state.rest_days(m["home_key"], m["ts"])
+    rest_a = state.rest_days(m["away_key"], m["ts"])
     diff = state.rating(m["home_key"]) + 60 - state.rating(m["away_key"])
     return [
         p1, px, p2, logr,
@@ -52,8 +54,8 @@ def feature_row(m, state, enc: LeagueEncoder):
         (state.rating(m["home_key"]) - 1500) / 400.0,
         (state.rating(m["away_key"]) - 1500) / 400.0,
         _num(rh["gf"]), _num(rh["ga"]), _num(ra["gf"]), _num(ra["ga"]),
-        (min(rh["rest"], 30) / 30.0) if rh["rest"] is not None else NAN,
-        (min(ra["rest"], 30) / 30.0) if ra["rest"] is not None else NAN,
+        (min(rest_h, 30) / 30.0) if rest_h is not None else NAN,
+        (min(rest_a, 30) / 30.0) if rest_a is not None else NAN,
         min(rh["n"], 20) / 20.0, min(ra["n"], 20) / 20.0,
         _num(rh["xg_for"]), _num(rh["xg_against"]),
         _num(ra["xg_for"]), _num(ra["xg_against"]),
