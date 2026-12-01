@@ -72,17 +72,23 @@ def trim_match(m: dict) -> dict:
     pick_p = m.get("pick_p")
     if pick_p is None and idx is not None and idx < len(probs):
         pick_p = probs[idx]
-    same = m.get("same_score") or m.get("pick_score")
-    same_p = m.get("same_score_p")
-    if same_p is None:
-        same_p = (m.get("bf_probs") or {}).get(str(same).replace("-", ":"))
-    top = []
-    for item in (m.get("top") or [])[:6]:
-        if isinstance(item, (list, tuple)) and len(item) >= 2:
-            top.append([item[0], item[1], bf_odds(m, item[0])])
+    score_ans = m.get("pick_score") or ""
+    score_p = m.get("pick_score_p")
+    if score_p is None:
+        score_p = (m.get("bf_probs") or {}).get(str(score_ans).replace("-", ":"))
     jq_probs = m.get("jq_probs") or []
     jq_odds = m.get("jq_odds") or {}
+    jq_pick = m.get("jq_pick")
+    jq_pick_p = m.get("jq_pick_p")
+    if jq_pick_p is None and jq_pick is not None and len(jq_probs) == 8:
+        jq_pick_p = jq_probs[int(jq_pick)]
     hf = m.get("hf") or m.get("bq_probs") or []
+    hf_pick = m.get("hf_pick") or ""
+    if hf_pick not in HF_CODES and len(hf) == 9:
+        hf_pick = HF_CODES[max(range(9), key=lambda i: hf[i])]
+    hf_pick_p = m.get("hf_pick_p")
+    if hf_pick_p is None and hf_pick in HF_CODES and len(hf) == 9:
+        hf_pick_p = hf[HF_CODES.index(hf_pick)]
     return {
         "no": m.get("no") or m.get("num") or "",
         "league": m.get("league") or "",
@@ -97,17 +103,20 @@ def trim_match(m: dict) -> dict:
         "probs": probs,
         "pick": pick or "",
         "pick_p": pick_p,
-        "same_score": same or "",
-        "same_score_p": same_p,
-        "same_score_odds": bf_odds(m, same),
-        "top": top,
+        "pick_odds": (m.get("odds") or [None, None, None])[idx] if idx is not None else None,
+        "score_pick": score_ans,
+        "score_pick_p": score_p,
+        "score_pick_odds": bf_odds(m, score_ans),
         "jq_probs": jq_probs,
         "jq_odds": jq_odds,
-        "jq_pick": m.get("jq_pick"),
-        "jq_pick_p": m.get("jq_pick_p"),
+        "jq_pick": jq_pick,
+        "jq_pick_p": jq_pick_p,
+        "jq_pick_odds": jq_odds.get(str(jq_pick)) if jq_pick is not None else None,
         "hf": hf,
-        "hf_pick": m.get("hf_pick") or "",
-        "hf_pick_p": m.get("hf_pick_p"),
+        "hf_pick": hf_pick,
+        "hf_pick_p": hf_pick_p,
+        "hf_pick_odds": (m.get("bq_odds") or [None] * 9)[HF_CODES.index(hf_pick)]
+        if hf_pick in HF_CODES else None,
         "hf_level": hf_level(m.get("hf_pick_p")),
         "bq_odds": m.get("bq_odds") or [],
         "hc": m.get("hc") or {},
@@ -147,13 +156,13 @@ def compute_plays(days):
             if not m.get("score"):
                 continue
             wdl_hit = bool(m.get("wdl_result")) and m.get("pick") == m.get("wdl_result")
-            bf_hit = bool(m.get("score")) and str(m.get("same_score", "")).replace("-", ":") == m.get("score")
+            bf_hit = bool(m.get("score")) and str(m.get("score_pick", "")).replace("-", ":") == str(m.get("score")).replace(":", "-")
             jq_hit = (m.get("jq_result") is not None and m.get("jq_pick") is not None
                       and str(m.get("jq_pick")) == str(m.get("jq_result")))
             hf_hit = bool(m.get("hf_result")) and m.get("hf_pick") == m.get("hf_result")
             rows = [
                 ("胜平负", wdl_hit, m.get("pick_p")),
-                ("比分", bf_hit, m.get("same_score_p")),
+                ("比分", bf_hit, m.get("score_pick_p")),
                 ("总进球", jq_hit, m.get("jq_pick_p")),
                 ("半全场", hf_hit, m.get("hf_pick_p")),
             ]
@@ -318,10 +327,7 @@ def load_backtest():
     return {
         "at": raw.get("at") or "",
         "n": raw.get("n") or 0,
-        "top1_rate": raw.get("top1_rate"),
-        "top3_rate": raw.get("top3_rate"),
-        "top5_rate": raw.get("top5_rate"),
-        "top10_rate": raw.get("top10_rate"),
+        "score_answer_rate": raw.get("score_answer_rate"),
         "rho": rho,
         "dist": dist,
     }

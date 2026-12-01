@@ -32,7 +32,7 @@ def _pct(x):
 def _load(day):
     p = PRO_DATA / f"预测_{day}.json"
     if not p.exists():
-        raise RuntimeError(f"{day} 还没有四模型快照，先生成四模型日报")
+        raise RuntimeError(f"{day} 还没有最优模型快照，先跑最优模型日报")
     pro = (json.loads(p.read_text(encoding="utf-8")).get("result") or {})
     lp = DATA_DIR / f"{day}.json"
     legacy = {}
@@ -275,7 +275,7 @@ $dup_note
 <b>期望与波动：</b>按模型概率和未去水赔率，期望返奖 ¥$expected（回报率 $roi%）；赔率含市场抽水，真实期望更低。模型误差在两场 0–0 上会同向放大。
 <br><span class="small">赔率为 $stamp 抓取，出票时可能变动；返奖上限与单票限额以实体店为准。只做概率记录，不代下单。</span>
 </div></section>
-<div class="footer">生成于 $stamp · 概率来自四模型（Dixon-Coles / Elo / xG / 机器学习）与市场比分盘融合，
+<div class="footer">生成于 $stamp · 概率来自最优模型（内部四源自动加权）与市场比分盘融合，
 比分赔率取自 500.com 未去水盘口。<br>爆冷比分是低概率事件，四串五把低概率再相乘；请按可承受损失下注。</div>
 </div></body></html>""")
 

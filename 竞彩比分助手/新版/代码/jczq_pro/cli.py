@@ -58,15 +58,9 @@ def cmd_daily(args):
         if not ens.get("available"):
             print(f"{m['no']} {m['home']} vs {m['away']}  集成不可用")
             continue
-        scores = " ".join(f"{s}({p:.1%})" for s, p in m["score_top"]["ens"][:3])
+        ans_s, ans_p = (m["score_top"]["ens"] or [("", 0.0)])[0]
         print(f"{m['no']} {m['league']} {m['home']} vs {m['away']}")
-        print(f"   集成 {_fmt_probs(ens['probs'])} → {ens['pick']}   比分 {scores}")
-        for key in ("dc", "elo", "xg", "ml"):
-            o = m["models"][key]
-            if o.get("available"):
-                print(f"   {key:3s} {_fmt_probs(o['probs'])} → {o['pick']}")
-            else:
-                print(f"   {key:3s} 弃权：{o.get('note', '')}")
+        print(f"   胜平负 {ens['pick']} {_fmt_probs(ens['probs'])}   比分答案 {ans_s}（{ans_p:.1%}）")
     if path:
         print(f"\n日报：{path}")
     else:
@@ -98,7 +92,7 @@ def cmd_backtest(args):
     models = summary["models"]
     print(f"\n评估 {summary['n_matches']} 场 · {summary['from']} 至 {summary['to']}")
     print(f"{'模型':<14}{'覆盖':>6}{'LogLoss':>10}{'Brier':>8}{'1X2命中':>9}"
-          f"{'Top1':>8}{'Top3':>8}{'Top5':>8}")
+          f"{'比分答案':>9}")
     for key in ("dc", "elo", "xg", "ml", "ens", "cal", "mkt_score", "market"):
         v = models.get(key)
         if not v or not v.get("n"):
@@ -108,7 +102,7 @@ def cmd_backtest(args):
                 "market": "市场去水"}[key]
         print(f"{name:<14}{v['coverage']:>6.0%}{v['logloss']:>10.4f}{v['brier']:>8.4f}"
               f"{v['acc']:>9.2%}"
-              f"{_top_cell(v, 1):>8}{_top_cell(v, 3):>8}{_top_cell(v, 5):>8}")
+              f"{_top_cell(v, 1):>9}")
     print(f"\n最终权重：{summary['final_prior']}")
     print(f"回测页：{path}")
     try:
@@ -165,7 +159,7 @@ def cmd_parlay45(args):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="jczq_pro", description="竞彩比分助手 · 四模型版")
+    p = argparse.ArgumentParser(prog="jczq_pro", description="竞彩比分助手 · 最优模型版")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     f = sub.add_parser("fetch", help="抓取并封存指定日期赛程")
@@ -175,7 +169,7 @@ def build_parser():
     f.add_argument("--bt-from", default="2026-10-01")
     f.set_defaults(func=cmd_fetch)
 
-    d = sub.add_parser("daily", help="生成指定日期的四模型日报")
+    d = sub.add_parser("daily", help="生成指定日期的最优模型日报")
     d.add_argument("--date", default=_today())
     d.add_argument("--no-backtest", action="store_true", help="跳过回测摘要，速度更快")
     d.add_argument("--no-report", action="store_true", help="只更新预测快照，不重写 HTML")

@@ -323,7 +323,8 @@ def predict_day(day, log=print):
         score_top = {k: [[s, round(p, 4)] for s, p in top_scores(o.matrix, 5)]
                      for k, o in outs.items() if o.matrix}
         score_share = None
-        if outs["ens"].available and outs["ens"].matrix:
+        fused = outs["ens"].matrix if (outs["ens"].available and outs["ens"].matrix) else {}
+        if fused:
             fused, bf = _fuse_scores(m, outs["ens"].matrix)
             if bf:
                 score_share = MARKET_SCORE_SHARE
@@ -342,7 +343,7 @@ def predict_day(day, log=print):
             "score_share": score_share,
             "ens_pick": outs["ens"].pick,
             "ens_matrix": {f"{i}-{j}": round(p, 5)
-                           for (i, j), p in outs["ens"].matrix.items()},
+                           for (i, j), p in (fused or {}).items()},
         })
     return {
         "date": day, "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),

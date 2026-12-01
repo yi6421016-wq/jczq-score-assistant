@@ -44,6 +44,12 @@ tbody tr:hover{background:#fbfdff}
   font-size:13px;white-space:nowrap}
 .pill b{margin-left:5px;font-variant-numeric:tabular-nums}
 .score{white-space:nowrap}
+td.ans{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.ans b{display:block;font-size:14px;color:#1e293b}
+td.ans em{font-style:normal;font-size:11.5px;color:#64748b}
+td.ans .mk{font-size:13px;font-weight:700;margin-left:5px}
+td.ans .mk.yes{color:#15803d}
+td.ans .mk.no{color:#b91c1c}
 .score b{font-size:16px;font-variant-numeric:tabular-nums}
 .score em{font-style:normal;margin-left:6px;font-size:12px;padding:1px 6px;border-radius:5px;
   background:#eef2f7;color:#475569;font-variant-numeric:tabular-nums}
@@ -111,7 +117,7 @@ h3.subh{font-size:15px;margin:22px 0 8px;color:#334155;font-weight:600}
 <body><div class="wrap">
 <header><div><h1>比分口径配对回测</h1>
 <div class="sub">同一批 745 场已完赛比赛上逐场对比各种选号口径；差异用 McNemar 精确检验给出 p 值</div></div>
-<div class="stamp">生成 2026-12-01 11:31:23<br><b>56 个比赛日</b></div></header>
+<div class="stamp">生成 2026-12-01 17:36:10<br><b>56 个比赛日</b></div></header>
 <div class="cards">
   <div class="card"><span>回溯样本</span><b>745</b><em>场已完赛</em></div>
   <div class="card"><span>覆盖日期</span><b>56</b><em>10-05 ~ 11-30</em></div>
@@ -156,8 +162,8 @@ h3.subh{font-size:15px;margin:22px 0 8px;color:#334155;font-weight:600}
   <td class="act"><span class="badge no">-28.7%</span></td>
   <td class="act">5/6 · p=1.000</td></tr></tbody></table>
 
-<div class="h2">二、覆盖口径：多买几格能换来什么</div>
-<div class="hint">成本按注数线性增加，“注/中”是平均每命中一场需要投入的注数；覆盖率上升不代表单注更值。“期望”是覆盖格子概率之和的平均，可与命中率对照看校准。</div>
+<div class="h2">二、覆盖口径对照（已弃用——为什么最终只给单选答案）</div>
+<div class="hint">这一节只作留档证据：覆盖率上去了，但成本按注数线性增加，“注/中”是平均每命中一场要投入的注数，单注回报并没有变好，所以正式页面不再提供 Top3/Top5 之类的候选列表，每玩法只有一个答案。</div>
 <table><colgroup><col style="width:20%"><col style="width:11%"><col style="width:15%"><col style="width:11%"><col style="width:11%"><col style="width:15%"><col style="width:17%"></colgroup>
 <thead><tr><th>口径</th><th>命中/场次</th><th>命中率(95%区间)</th><th>期望</th><th>成本</th><th>注/中</th><th>虚拟回报</th></tr></thead>
 <tbody><tr><td>比分 TOP1 覆盖</td>

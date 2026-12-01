@@ -14,7 +14,7 @@ class ReportTests(unittest.TestCase):
             "coverage": 1.0, "n": 100, "logloss": 0.93, "brier": 0.28, "acc": 0.58,
         }}}
 
-        html = _metrics_table(summary, compact=True)
+        html = _metrics_table(summary)
 
         self.assertIn("校准集成", html)
 

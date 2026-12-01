@@ -21,13 +21,13 @@ launchd 定时任务不能走 Documents，macOS 会拦权限）
   ./竞彩比分助手 --parlay-settle      用已核对的比分给模拟串关开奖
   ./竞彩比分助手 --backfill [起 止]    回溯抓取 500 保留期内的历史赛程+赔率+赛果（数据/回溯/）
   ./竞彩比分助手 --backtest           在回溯+封存样本上做口径配对回测，并刷新 ρ 校准（报告/比分口径回测.html）
-  ./竞彩比分助手 --pro-daily [日期]    生成四模型日报（Dixon-Coles / Elo / xG / 机器学习）
-  ./竞彩比分助手 --pro-backtest       跑四模型走步回测，刷新新版回测页
-  ./竞彩比分助手 --pro-report [日期]  打开四模型日报
+  ./竞彩比分助手 --pro-daily [日期]    生成最优模型日报（内部四源自动加权，页面只给一个模型）
+  ./竞彩比分助手 --pro-backtest       跑最优模型走步回测，刷新新版回测页
+  ./竞彩比分助手 --pro-report [日期]  打开最优模型日报
   ./竞彩比分助手 --pro-score-rank [日期]  生成并打开比分胜率排序页
   ./竞彩比分助手 --pro-recommend [日期]   生成今日推荐页（最稳 5 场，四玩法各一注；--no-open 只生成）
   ./竞彩比分助手 --pro-analysis [日期]    打开当日逐场全解析文档
-  ./竞彩比分助手 --gui-pro           打开图形界面并直接进入四模型页
+  ./竞彩比分助手 --gui-pro           打开图形界面并直接进入最优模型页
   ./竞彩比分助手 --gui-sim           打开图形界面并直接进入模拟投注页
   ./竞彩比分助手 --open               打开今天的报告
   ./竞彩比分助手                      打开图形界面
@@ -76,10 +76,6 @@ BQC_SOURCE = "https://trade.500.com/jczq/?playid=272&g=2&date=%s"
 BF_SOURCE = "https://trade.500.com/jczq/?playid=271&g=2&date=%s"
 JQS_SOURCE = "https://trade.500.com/jczq/?playid=270&g=2&date=%s"
 BF_ROW_RE = re.compile(r'<tr class="bet-tb-tr[^"]*"')
-MODEL_KEYS = ["dc", "poi", "mkt", "tgs", "ens"]
-MODEL_TXT = {"dc": "Dixon-Coles", "poi": "泊松", "mkt": "市场比分",
-             "tgs": "总进球", "ens": "共识"}
-MODEL_SHORT = {"dc": "DC", "poi": "泊松", "mkt": "市场", "tgs": "总进球", "ens": "共识"}
 TAIL_KIND = {"胜其它": 0, "平其它": 1, "负其它": 2}   # 0=主胜 1=平 2=客胜
 # 共识权重：市场比分（31 档）与总进球（8 档）合计六成，DC 保留低比分修正
 ENS_W = {"dc": 0.30, "poi": 0.10, "mkt": 0.35, "tgs": 0.25}
@@ -109,7 +105,7 @@ def ensure_dirs():
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 
-# ---------------------------------------------------------------- 四模型版桥接
+# ---------------------------------------------------------------- 最优模型版桥接
 PRO_DIR = BASE / "新版"
 PRO_CODE_DIR = PRO_DIR / "代码"
 PRO_DATA_DIR = PRO_DIR / "数据"
@@ -121,27 +117,27 @@ def pro_config():
     try:
         cfg = json.loads(PRO_CONFIG.read_text(encoding="utf-8"))
     except Exception as e:
-        raise RuntimeError("四模型版未安装：读不到 %s（%s）" % (PRO_CONFIG, e))
+        raise RuntimeError("最优模型版未安装：读不到 %s（%s）" % (PRO_CONFIG, e))
     py = Path(cfg.get("python") or "")
     code = Path(cfg.get("code") or PRO_CODE_DIR)
     if not py.exists():
-        raise RuntimeError("四模型版 Python 不存在：%s" % py)
+        raise RuntimeError("最优模型版 Python 不存在：%s" % py)
     if not (code / "jczq_pro" / "__main__.py").exists():
-        raise RuntimeError("四模型版代码不存在：%s" % code)
+        raise RuntimeError("最优模型版代码不存在：%s" % code)
     return py, code
 
 
 def pro_run(*args, timeout=1800):
     py, code = pro_config()
     cmd = [str(py), "-m", "jczq_pro", *[str(a) for a in args]]
-    log("四模型：%s" % " ".join(cmd[2:]))
+    log("最优模型：%s" % " ".join(cmd[2:]))
     p = subprocess.run(cmd, cwd=str(code), capture_output=True, text=True, timeout=timeout)
     out = ((p.stdout or "") + (p.stderr or "")).strip()
     for line in out.splitlines()[-30:]:
         log("  " + line)
     if p.returncode != 0:
         tail = out.splitlines()[-1] if out else "无输出"
-        raise RuntimeError("四模型命令失败（%d）：%s" % (p.returncode, tail))
+        raise RuntimeError("最优模型命令失败（%d）：%s" % (p.returncode, tail))
     return out
 
 
@@ -167,12 +163,12 @@ def pro_snapshot(day):
 
 
 def pro_report_of(day):
-    p = PRO_REPORT_DIR / ("比分日报_四模型_%s.html" % day)
+    p = PRO_REPORT_DIR / ("比分日报_%s.html" % day)
     return p if p.exists() else None
 
 
 def pro_backtest_report():
-    files = sorted(PRO_REPORT_DIR.glob("回测_四模型_*.html"),
+    files = sorted(PRO_REPORT_DIR.glob("回测_*.html"),
                    key=lambda p: p.stat().st_mtime, reverse=True)
     return files[0] if files else None
 
@@ -981,36 +977,6 @@ def matrix_1x2(mm):
     return [h, d, a]
 
 
-def model_stats(data):
-    """各模型的比分校准。
-
-    hits/exps 是“同向比分”（方向内最高格）的命中与期望；hit/exp 是全矩阵
-    最高格的命中与期望，用来对比两种口径的差别。
-    """
-    out = {k: {"n": 0, "hit": 0, "exp": 0.0, "hits": 0, "exps": 0.0,
-               "logp": 0.0, "brier": 0.0} for k in MODEL_KEYS}
-    for m in data.get("matches", []):
-        sc = split_score(m.get("score", ""))
-        if not sc:
-            continue
-        mx = model_matrices(m)
-        if not mx:
-            continue
-        actual = (sc[0], sc[1])
-        for key, mm in mx.items():
-            st = out[key]
-            top = max(mm.items(), key=lambda kv: kv[1])[0]
-            sk, sv, _ = same_pick(mm)
-            st["n"] += 1
-            st["exp"] += mm[top]
-            st["hit"] += top == actual
-            st["exps"] += sv
-            st["hits"] += sk == "%d-%d" % actual
-            st["logp"] += math.log(max(mm.get(actual, 1e-9), 1e-9))
-            st["brier"] += sum((v - (1.0 if c == actual else 0.0)) ** 2 for c, v in mm.items())
-    return out
-
-
 def hf_probs(lh, la, share=HF_SHARE, rho=None):
     """半全场 9 种结果的概率，顺序同 HF_VALUES。
 
@@ -1052,8 +1018,8 @@ def hf_label(code):
 
 
 def hf_stats(data):
-    """半全场校准：返回 {n, hit, top3, exp, logp, brier}。旧记录缺 hf 时按 lambda 现算。"""
-    out = {"n": 0, "hit": 0, "top3": 0, "exp": 0.0, "logp": 0.0, "brier": 0.0}
+    """半全场校准：返回 {n, hit, exp, logp, brier}，hit 是九档最高那一档的命中。旧记录缺 hf 时按 lambda 现算。"""
+    out = {"n": 0, "hit": 0, "exp": 0.0, "logp": 0.0, "brier": 0.0}
     for m in data.get("matches", []):
         res = m.get("hf_result")
         if res not in HF_VALUES:
@@ -1070,7 +1036,6 @@ def hf_stats(data):
         out["logp"] += math.log(max(hf[ai], 1e-9))
         out["brier"] += sum((hf[i] - (1.0 if i == ai else 0.0)) ** 2 for i in range(9))
         out["hit"] += order[0] == ai
-        out["top3"] += ai in order[:3]
     return out
 
 
@@ -1078,6 +1043,259 @@ def hf_tally(data):
     """返回 (已核对半全场场次, 命中场次)。"""
     st = hf_stats(data)
     return st["n"], st["hit"]
+
+
+PLAYS = ("胜平负", "比分", "总进球", "半全场")
+WD_ORDER = ["主胜", "平局", "客胜"]
+
+
+def play_answers(m, hf=None):
+    """四玩法的唯一答案：{玩法: (答案, 模型概率, 是否命中)}，命中为 None 表示还没开赛。
+
+    四个答案都取自同一张共识矩阵：比分是 9×9 里的最高格，总进球是 0—7+ 八档最高的一档，
+    半全场是九档最高的一档，胜平负是三个方向里概率最高的一个；每玩法只有一个答案，没有备选。
+    """
+    sc = split_score(m.get("score", ""))
+    probs = m.get("probs") or []
+    name = m.get("pick") or ""
+    w_ok = (None if not (sc and name in WD_ORDER)
+            else outcome_of(*sc) == WD_ORDER.index(name))
+    score_ans = m.get("pick_score") or "—"
+    s_ok = None if not sc else "%d-%d" % sc == score_ans
+
+    jqm = m.get("jq_model") or []
+    jq_i = m.get("jq_pick")
+    if jq_i is None and len(jqm) == 8:
+        jq_i = max(range(8), key=lambda k: jqm[k])
+    jq_i = int(jq_i) if jq_i is not None and 0 <= int(jq_i) < 8 else None
+    jq_act = m.get("jq_result")
+    if jq_act is None and sc:
+        jq_act = jq_index(sc[0] + sc[1])
+    jq_ok = None if (jq_i is None or jq_act is None) else int(jq_act) == jq_i
+
+    if (not hf or len(hf) != 9) and m.get("lambda"):
+        try:
+            hf = hf_probs(m["lambda"][0], m["lambda"][1], rho=m.get("rho", RHO))
+        except Exception:
+            hf = None
+    hf = hf if hf and len(hf) == 9 else None
+    raw = m.get("hf_pick")
+    hf_ans = raw if raw in HF_VALUES else (
+        HF_VALUES[max(range(9), key=lambda i: hf[i])] if hf else "")
+    hf_p = m.get("hf_pick_p")
+    if hf_p is None and hf and hf_ans:
+        hf_p = hf[HF_VALUES.index(hf_ans)]
+    hact = m.get("hf_result") if m.get("hf_result") in HF_VALUES else ""
+    h_ok = None if (not hact or not hf_ans) else hact == hf_ans
+
+    return {
+        "胜平负": (name or "—", max(probs) if probs else None, w_ok),
+        "比分": (score_ans, m.get("pick_score_p"), s_ok),
+        "总进球": (("%s 球" % JQ_TXT[jq_i]) if jq_i is not None else "—",
+                   jqm[jq_i] if len(jqm) == 8 and jq_i is not None else None, jq_ok),
+        "半全场": (hf_label(hf_ans) if hf_ans else "—", hf_p, h_ok),
+    }
+
+
+def answer_score_count(m):
+    """已核对玩法数与命中数，用于“k/n 中”角标。"""
+    oks = [ok for _, _, ok in play_answers(m).values()]
+    done = [o for o in oks if o is not None]
+    return sum(1 for o in done if o), len(done)
+
+
+# ---------------------------------------------------------------- 桌面端表格口径
+DAY_TAB_NOTE = (
+    "每玩法一个答案：胜平负、比分、总进球、半全场各只给概率最高的那一个结果，"
+    "对了就算中、错了就算错，没有第二选择。\n"
+    "绿底=已核对的玩法全部命中，橙底=命中三项以上；四个答案都来自同一张共识矩阵，"
+    "完整赔率与去水概率见“四玩法赔率”页。")
+DAY_TAB_COLS = [("no", "场次", 64), ("teams", "对阵", 168),
+                ("kick", "开球", 88), ("wdl", "胜平负", 96), ("bf", "比分", 84),
+                ("jq", "总进球", 92), ("hf", "半全场", 90), ("act", "实际", 136),
+                ("hit", "核对", 104)]
+ANSWER_MARKS = {"胜平负": "胜", "比分": "比", "总进球": "总", "半全场": "半"}
+
+
+def day_row_values(m):
+    """桌面端“当日预测”一行：四个唯一答案 + 实际结果 + 逐玩法核对标记。"""
+    ans = play_answers(m)
+    sc = split_score(m.get("score", ""))
+    act = []
+    if sc:
+        act.append("%d:%d" % sc)
+    if m.get("jq_result") is not None:
+        act.append("总%s" % JQ_TXT[int(m["jq_result"])])
+    if m.get("hf_result") in HF_VALUES:
+        act.append(hf_label(m["hf_result"]))
+    marks = [("" if ans[k][2] is None else ANSWER_MARKS[k] + ("✓" if ans[k][2] else "×"))
+             for k in PLAYS]
+    check = " ".join(x for x in marks if x)
+    return (m["no"], "%s vs %s" % (m["home"], m["away"]),
+            (m.get("kickoff", "") or "")[5:16],
+            "%s %.0f%%" % (ans["胜平负"][0], (ans["胜平负"][1] or 0) * 100),
+            "%s %.0f%%" % (ans["比分"][0], (ans["比分"][1] or 0) * 100),
+            "%s %.0f%%" % (ans["总进球"][0], (ans["总进球"][1] or 0) * 100),
+            "%s %.0f%%" % (ans["半全场"][0], (ans["半全场"][1] or 0) * 100),
+            " · ".join(act) or "—", check or "未开赛")
+
+
+def day_row_tag(m, i):
+    """行底色：全中绿、命中三项以上橙、其余按奇偶斑马。"""
+    got, done = answer_score_count(m)
+    if done and got == done:
+        return "hit"
+    if got >= 3:
+        return "part"
+    return "odd" if i % 2 else ""
+
+
+HISTORY_COLS = [("d", "日期", 110), ("n", "场次", 70), ("ok", "已核对", 80),
+                ("w", "胜平负", 104), ("s", "比分", 104), ("g", "总进球", 104),
+                ("h", "半全场", 104), ("lg", "比分 log", 90), ("br", "1X2 Brier", 90)]
+
+
+def history_row_values(data):
+    """桌面端“累计校准”一行：四玩法各一个答案的逐日命中。"""
+    ev = evaluate(data)
+    n = ev["n"] or 1
+    hfn, hfh = hf_tally(data)
+    pct = lambda a, b: "—" if not b else "%d (%.0f%%)" % (a, a / b * 100)
+    return (data["date"], len(data["matches"]), ev["n"],
+            pct(ev["hitw"], ev["n"]), pct(ev["hitg"], ev["n"]),
+            pct(ev["jqhit"], ev["jqn"]), pct(hfh, hfn),
+            "%.3f" % (ev["logp"] / n), "%.3f" % (ev["brier"] / n))
+
+
+BEST_TAB_NAME = "最优模型"
+BEST_TAB_COLS = [("no", "场次", 66), ("teams", "对阵", 200), ("kick", "开球", 96),
+                 ("wdl", "胜平负", 100), ("bf", "比分", 90), ("jq", "总进球", 96),
+                 ("hf", "半全场", 96), ("act", "实际", 120), ("hit", "核对", 80)]
+BEST_TAB_NOTE = (
+    "本页只体现一个最优模型：把 Dixon-Coles、Elo、xG、机器学习四个源按最近 220 场样本外 "
+    "LogLoss 自动加权，再融合市场比分盘，得到一张概率矩阵；胜平负、比分、总进球、半全场"
+    "四个答案都来自这同一张矩阵，每玩法只有一个结果。\n"
+    "逐模型的技术对照与权重明细只在“走步回测（技术对照）”页保留。")
+
+
+HF_TAB_COLS = [("no", "场次", 66), ("teams", "对阵", 210), ("kick", "开球", 100),
+               ("pick", "答案", 92), ("pp", "模型", 60), ("mq", "市场", 60),
+               ("dv", "差", 46), ("act", "实际", 64), ("ok", "核对", 56)]
+HF_TAB_NOTE = (
+    "半全场只有一个答案：九档里概率最高的那一档，对了算中、错了算错，不再列第二第三选择。\n"
+    "“市场”是半全场赔率去水后同一档的概率，“差”为模型减市场（百分点）；下方九宫格是全部九档"
+    "的概率分布，只作参考。")
+
+
+def hf_row_values(m, bq, hf=None):
+    """桌面端“半全场”一行：唯一答案 + 模型/市场同档概率 + 核对。"""
+    ans, p, ok = play_answers(m, hf=hf)["半全场"]
+    if hf is None:
+        hf = m.get("hf") if m.get("hf") and len(m.get("hf")) == 9 else None
+    raw = m.get("hf_pick") if m.get("hf_pick") in HF_VALUES else ""
+    if not raw and hf and len(hf) == 9:
+        raw = HF_VALUES[max(range(9), key=lambda i: hf[i])]
+    hi = HF_VALUES.index(raw) if raw in HF_VALUES else None
+    mv = ("%.1f%%" % (bq[hi] * 100)) if bq and hi is not None else "—"
+    dv = ("%+.1f" % ((hf[hi] - bq[hi]) * 100)) if bq and hi is not None and hf else "—"
+    act = m.get("hf_result") if m.get("hf_result") in HF_VALUES else ""
+    return (m.get("no", ""), "%s vs %s" % (m.get("home", ""), m.get("away", "")),
+            (m.get("kickoff", "") or "")[5:16], ans,
+            "%.1f%%" % ((p or 0) * 100), mv, dv,
+            hf_label(act) if act else "—",
+            "" if ok is None else ("中" if ok else "未中"))
+
+
+def _matrix_from_json(mat):
+    """快照里的 "2-1" 键还原成 (2, 1)，供矩阵换算使用。"""
+    out = {}
+    for k, v in (mat or {}).items():
+        sc = score_tuple(k)
+        if sc:
+            out[sc] = float(v)
+    return out
+
+
+def best_answer_row(m, legacy=None):
+    """把最优模型快照的一行（加当日封存记录）整理成 recommend 同款的四答案行。"""
+    ens = (m.get("models") or {}).get("ens") or {}
+    probs = ens.get("probs") or []
+    tops = (m.get("score_top") or {}).get("ens") or []
+    lg = legacy or {}
+    r = {"no": m.get("no", ""), "league": m.get("league", ""),
+         "home": m.get("home", ""), "away": m.get("away", ""),
+         "kickoff": m.get("kickoff", ""),
+         "score": (tops[0][0] if tops else ""),
+         "score_p": (tops[0][1] if tops else None)}
+    if probs and len(probs) == 3:
+        i = max(range(3), key=lambda k: probs[k])
+        r["x2"], r["x2_p"] = WD_ORDER[i], float(probs[i])
+    jqm = jq_dist(_matrix_from_json(m.get("ens_matrix")))
+    if any(jqm):
+        bi = max(range(8), key=lambda k: jqm[k])
+        r["goals"] = {"best": bi, "p": jqm[bi]}
+    lg_hf = lg.get("hf")
+    hf = lg_hf if isinstance(lg_hf, list) and len(lg_hf) == 9 else None
+    if hf:
+        hi = max(range(9), key=lambda k: hf[k])
+        r["hf"] = {"pick": hf_label(HF_VALUES[hi]), "p": float(hf[hi]),
+                   "raw": HF_VALUES[hi]}
+    return r
+
+
+def best_answer_marks(r, result=None):
+    """最优模型四答案对封存赛果的逐玩法核对：[(简称, 是否命中)]，赛果未出时为空。"""
+    res = result or {}
+    sc = split_score(res.get("score", ""))
+    if not sc:
+        return []
+    goals = r.get("goals") or {}
+    hf = r.get("hf") or {}
+    out = []
+    if r.get("x2"):
+        out.append(("胜", r["x2"] == WD_ORDER[outcome_of(*sc)]))
+    if r.get("score"):
+        out.append(("比", "%d-%d" % sc == str(r["score"]).replace(":", "-")))
+    if goals.get("best") is not None:
+        out.append(("总", jq_index(sum(sc)) == int(goals["best"])))
+    if hf.get("raw") and res.get("hf_result") in HF_VALUES:
+        out.append(("半", res["hf_result"] == hf["raw"]))
+    return out
+
+
+def best_row_values(r, result=None):
+    """桌面端“最优模型”一行：最优模型给出的四玩法唯一答案（r 为 recommend/快照行）。"""
+    goals = r.get("goals") or {}
+    hf = r.get("hf") or {}
+    ans = [(r.get("x2") or "—", r.get("x2_p")),
+           ((r.get("score") or "—").replace(":", "-"), r.get("score_p")),
+           (("%s 球" % JQ_TXT[int(goals["best"])]) if goals.get("best") is not None else "—",
+            goals.get("p")),
+           (hf.get("pick", "—"), hf.get("p"))]
+    sc = split_score((result or {}).get("score", ""))
+    act = []
+    if sc:
+        act.append("%d:%d" % sc)
+        act.append("总%s" % JQ_TXT[jq_index(sum(sc))])
+        if (result or {}).get("hf_result") in HF_VALUES:
+            act.append(hf_label(result["hf_result"]))
+    marks = best_answer_marks(r, result)
+    check = " ".join(s + ("✓" if ok else "×") for s, ok in marks)
+    return ((r.get("no", ""), "%s vs %s" % (r.get("home", ""), r.get("away", "")),
+             (r.get("kickoff", "") or "")[5:16]) +
+            tuple("%s %.0f%%" % (t, (p or 0) * 100) for t, p in ans) +
+            (" · ".join(act) or "—", check or "未开赛"))
+
+
+def best_row_tag(r, result=None, i=0):
+    """最优模型行的底色：四玩法全中绿、命中其一橙、全错红、未开赛斑马。"""
+    marks = best_answer_marks(r, result)
+    if not marks:
+        return "odd" if i % 2 else ""
+    got = sum(1 for _s, ok in marks if ok)
+    if got == len(marks):
+        return "hit"
+    return "part" if got else "miss"
 
 
 def probs_h(m, h=0):
@@ -1380,80 +1598,54 @@ def save_day(data):
     write_csv(data)
 
 
-def write_csv(data):
+def csv_rows(data):
+    """逐场导出：四玩法各一个答案 + 实际结果 + 原始赔率分布（不含备选清单）。"""
     hdr = ["场次", "联赛", "对阵", "开球", "赔率 主/平/客", "去水概率 主/平/客%",
-           "预测胜负", "同向比分", "同向概率", "全场最高", "最高概率", "TOP3 比分",
-           "DC 同向", "泊松 同向", "市场同向", "总进球同向", "共识同向",
-           "实际比分", "是否命中",
-           "半全场首选", "模型概率", "市场概率", "半全场次选", "半全场三选",
-           "半全场实际", "半全场命中", "半全场前三命中",
-           "比分赔率 31档", "比分市场概率前三",
-           "总进球赔率 0-7+", "总进球去水%", "总进球模型%", "总进球首选",
-           "总进球实际", "总进球命中",
+           "胜平负答案", "胜平负概率", "比分答案", "比分概率",
+           "总进球答案", "总进球概率", "半全场答案", "半全场概率",
+           "实际比分", "实际总进球", "实际半全场", "核对",
+           "比分赔率 31档", "总进球赔率 0-7+", "总进球去水%", "总进球模型%",
            "半全场赔率 9档", "半全场去水%"]
     rows = []
     for m in data["matches"]:
         if not m.get("probs"):
             continue
-        hf = m.get("hf")
+        a = play_answers(m)
+        got, done = answer_score_count(m)
         bq = m.get("bq_probs")
-        mdl = m.get("models") or {}
-        if hf and len(hf) == 9:
-            order = sorted(range(9), key=lambda i: -hf[i])
-            hi = order[0]
-            hp = "%.1f%%" % (hf[hi] * 100)
-            mp = "%.1f%%" % (bq[hi] * 100) if bq and len(bq) == 9 else ""
-            h2 = "%s %.1f%%" % (hf_label(HF_VALUES[order[1]]), hf[order[1]] * 100)
-            h3 = "%s %.1f%%" % (hf_label(HF_VALUES[order[2]]), hf[order[2]] * 100)
-            hres = m.get("hf_result", "")
-            hhit = ("中" if hres == HF_VALUES[hi] else "未中") if hres else ""
-            ht3 = ("中" if hres in [HF_VALUES[k] for k in order[:3]] else "未中") if hres else ""
-        else:
-            hp = mp = h2 = h3 = hres = hhit = ht3 = ""
-        same = m.get("same_score") or m["pick_score"]
-        same_p = m.get("same_score_p", m["pick_score_p"])
-        bfo = m.get("bf_odds") or {}
-        bfp = m.get("bf_probs") or {}
-        bf_txt = ";".join("%s=%.2f" % (k, v) for k, v in bfo.items())
-        bf_top = "、".join(
-            "%s %.1f%%" % (k, bfp[k] * 100)
-            for k in sorted(bfp, key=lambda k: -bfp[k])[:3]) if bfp else ""
-        jqo = m.get("jq_odds") or {}
-        jqp = m.get("jq_probs") or []
         jqm = m.get("jq_model") or []
-        jq_txt = ";".join("%s=%s" % (k, fmt_odds(v)) for k, v in jqo.items())
-        jq_mkt = "/".join("%.1f" % (x * 100) for x in jqp) if len(jqp) == 8 else ""
-        jq_mdl = "/".join("%.1f" % (x * 100) for x in jqm) if len(jqm) == 8 else ""
-        jq_pick = m.get("jq_pick")
-        jq_pick_txt = ("%s %.1f%%" % (JQ_TXT[jq_pick], jqm[jq_pick] * 100)
-                       if jq_pick is not None and len(jqm) == 8 else "")
+        jqp = m.get("jq_probs") or []
         jq_act = m.get("jq_result")
-        jq_hit = ("中" if jq_act == jq_pick else "未中") if jq_act is not None else ""
-        bqo = m.get("bq_odds") or []
-        hf_odds = ";".join("%s=%s" % (hf_label(c), fmt_odds(o))
-                           for c, o in zip(HF_VALUES, bqo) if o) if len(bqo) == 9 else ""
-        hf_prob = "/".join("%.1f" % (x * 100) for x in bq) if bq and len(bq) == 9 else ""
         rows.append([
             m["no"], m["league"], "%s-%s" % (m["home"], m["away"]), m.get("kickoff", ""),
             "/".join("%.2f" % o for o in m["odds"]),
             "/".join("%.1f" % (x * 100) for x in m["probs"]),
-            "%s %.0f%%" % (m["pick"], max(m["probs"]) * 100),
-            same, "%.1f%%" % (same_p * 100),
-            m["pick_score"], "%.1f%%" % (m["pick_score_p"] * 100),
-            "、".join("%s %.1f%%" % (s, v * 100) for s, v in m["top"][:3]),
-            (mdl.get("dc") or {}).get("same") or (mdl.get("dc") or {}).get("pick", ""),
-            (mdl.get("poi") or {}).get("same") or (mdl.get("poi") or {}).get("pick", ""),
-            (mdl.get("mkt") or {}).get("same") or (mdl.get("mkt") or {}).get("pick", ""),
-            (mdl.get("tgs") or {}).get("same") or (mdl.get("tgs") or {}).get("pick", ""),
-            (mdl.get("ens") or {}).get("pick", ""),
-            m.get("score", ""), hit_text(m),
-            hf_label(HF_VALUES[hi]) if hf and len(hf) == 9 else "", hp, mp, h2, h3,
-            hf_label(m.get("hf_result")), hhit, ht3,
-            bf_txt, bf_top,
-            jq_txt, jq_mkt, jq_mdl, jq_pick_txt,
-            "" if jq_act is None else JQ_TXT[jq_act], jq_hit,
-            hf_odds, hf_prob,
+            a["胜平负"][0], _pct(a["胜平负"][1]),
+            a["比分"][0], _pct(a["比分"][1]),
+            a["总进球"][0], _pct(a["总进球"][1]),
+            a["半全场"][0], _pct(a["半全场"][1]),
+            m.get("score", ""),
+            "" if jq_act is None else JQ_TXT[int(jq_act)],
+            hf_label(m.get("hf_result")),
+            ("未开赛" if not done else "%d/%d 中" % (got, done)),
+            ";".join("%s=%.2f" % (k, v) for k, v in (m.get("bf_odds") or {}).items()),
+            ";".join("%s=%s" % (k, fmt_odds(v)) for k, v in (m.get("jq_odds") or {}).items()),
+            "/".join("%.1f" % (x * 100) for x in jqp) if len(jqp) == 8 else "",
+            "/".join("%.1f" % (x * 100) for x in jqm) if len(jqm) == 8 else "",
+            ";".join("%s=%s" % (hf_label(c), fmt_odds(o))
+                     for c, o in zip(HF_VALUES, m.get("bq_odds") or []) if o)
+            if len(m.get("bq_odds") or []) == 9 else "",
+            "/".join("%.1f" % (x * 100) for x in bq) if bq and len(bq) == 9 else "",
         ])
+    return hdr, rows
+
+
+def _pct(v):
+    return "" if v is None else "%.1f%%" % (v * 100)
+
+
+def write_csv(data):
+    hdr, rows = csv_rows(data)
     with open(DATA_DIR / ("比分记录_%s.csv" % data["date"]), "w",
               newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
@@ -1607,40 +1799,19 @@ def _rc_cls(v):
 
 
 def _pick_snapshot(m):
-    """把一场比赛的预测压缩成可对比的字段（封存记录缺新字段时现场补算）。"""
-    ens = None
-    try:
-        ens = model_matrices(m).get("ens")
-    except Exception:
-        ens = None
+    """把一场比赛的四玩法唯一答案压缩成可对比的字段（封存记录缺新字段时现场补算）。"""
     probs = m.get("probs") or [0.0, 0.0, 0.0]
-    same = m.get("same_score") or m.get("pick_score") or ""
-    same_p = m.get("same_score_p", m.get("pick_score_p", 0.0))
-    margin = m.get("margin_pair")
-    margin_p = m.get("margin_pair_p", 0.0)
-    if (not margin) and ens:
-        try:
-            _, mp, mt = dir_margin_pair(ens)
-            margin, margin_p = mt, mp
-        except Exception:
-            margin, margin_p = "—", 0.0
-    cover = m.get("top3_cover")
-    if cover is None:
-        cover = sum(p for _, p in (m.get("top") or [])[:3])
     jq = m.get("jq_pick")
     jq = int(jq) if isinstance(jq, (int, float)) else -1
     return {
         "pick": m.get("pick", ""),
         "probs": [round(float(x), 4) for x in probs],
-        "score": same,
-        "score_p": round(float(same_p or 0.0), 4),
-        "margin": margin or "—",
-        "margin_p": round(float(margin_p or 0.0), 4),
+        "score": m.get("pick_score") or "",
+        "score_p": round(float(m.get("pick_score_p") or 0.0), 4),
         "jq": jq,
         "jq_p": round(float(m.get("jq_pick_p", 0.0)), 4),
         "hf": m.get("hf_pick", ""),
         "hf_p": round(float(m.get("hf_pick_p", 0.0)), 4),
-        "cover": round(float(cover or 0.0), 4),
         "rr": m.get("return_rate"),
     }
 
@@ -1680,7 +1851,6 @@ def run_recheck(day=None, quiet=False):
         changed = {
             "pick": old["pick"] != new["pick"],
             "score": old["score"] != new["score"],
-            "margin": old["margin"] != new["margin"],
             "jq": old["jq"] != new["jq"],
             "hf": old["hf"] != new["hf"],
         }
@@ -1714,15 +1884,14 @@ def render_recheck(rec):
     day = rec["date"]
     W = ["主胜", "平局", "客胜"]
     n = rec["pending"]
-    cnt = {k: sum(1 for x in rec["matches"] if x["changed"][k])
-           for k in ("pick", "score", "margin", "jq", "hf")}
+    cnt = {k: sum(1 for x in rec["matches"] if x["changed"].get(k))
+           for k in ("pick", "score", "jq", "hf")}
     cards = f"""
   <div class="card"><span>复核时间</span><b>{esc(rec['at'][11:16])}</b></div>
   <div class="card"><span>未开赛</span><b>{n}</b><em>场</em></div>
   <div class="card"><span>已开赛跳过</span><b>{rec['started']}</b><em>场</em></div>
   <div class="card"><span>胜平负改选</span><b>{cnt['pick']}</b><em>场</em></div>
   <div class="card"><span>比分改选</span><b>{cnt['score']}</b><em>场</em></div>
-  <div class="card"><span>净胜球前二改选</span><b>{cnt['margin']}</b><em>场</em></div>
   <div class="card"><span>总进球改选</span><b>{cnt['jq']}</b><em>场</em></div>
   <div class="card"><span>半全场改选</span><b>{cnt['hf']}</b><em>场</em></div>"""
     body = []
@@ -1771,12 +1940,10 @@ def render_recheck(rec):
   <td>%s</td>
   <td>%s</td>
   <td>%s</td>
-  <td>%s</td>
 </tr>""" % (
             esc(x["no"]), esc(x["home"]), esc(x["away"]), esc(x["kickoff"][11:]),
             wdl, odds_txt,
             pair(o["score"], o["score_p"], l["score"], l["score_p"], ch["score"]),
-            pair(o["margin"], o["margin_p"], l["margin"], l["margin_p"], ch["margin"]),
             pair(jq_old, o["jq_p"], jq_new, l["jq_p"], ch["jq"]),
             pair(hf_label(o["hf"]), o["hf_p"], hf_label(l["hf"]), l["hf_p"], ch["hf"]),
             mv))
@@ -1809,13 +1976,13 @@ def render_recheck(rec):
   <div class="stamp"><b>{esc(day)}</b><br>复核 {esc(rec['at'][11:16])}<br>未开赛 {n} 场</div>
 </header>
 <div class="cards">{cards}</div>
-<p class="hint">胜平负保留“封存 → 临场”两列对照；其余玩法未改选时直接给临场概率与变动，改选时标橙。赔率顺序为主胜/平局/客胜，左侧为封存、右侧为临场。</p>
+<p class="hint">每玩法只有一个答案，本页把它在临场赔率下重算一遍与赛前对照。胜平负保留“封存 → 临场”两列，其余玩法未改选时直接给临场概率与变动，改选时标橙。赔率顺序为主胜/平局/客胜，左侧为封存、右侧为临场。</p>
 <table>
 <colgroup><col style="width:56px"><col style="width:176px"><col style="width:64px">
-<col style="width:190px"><col style="width:132px"><col style="width:132px">
-<col style="width:108px"><col style="width:122px"><col style="width:106px"></colgroup>
+<col style="width:190px"><col style="width:140px"><col style="width:120px">
+<col style="width:130px"><col style="width:106px"></colgroup>
 <thead><tr><th>场次</th><th>对阵</th><th>开球</th><th>胜平负</th><th>比分</th>
-<th>净胜球前二</th><th>总进球</th><th>半全场</th><th>最大变动</th></tr></thead>
+<th>总进球</th><th>半全场</th><th>最大变动</th></tr></thead>
 <tbody>{''.join(body)}</tbody></table>
 
 <h2>胜平负概率变动最大的 6 场</h2>
@@ -1830,7 +1997,7 @@ def render_recheck(rec):
 <div class="note">
 <b>口径：</b>临场复核只重算尚未开赛的场次，已开赛场次自动跳过；复核快照单独保存在“数据/复核/”，赛前封存记录和赛后校准口径都不改，避免用临场信息回头污染成绩。<br>
 <b>信息范围：</b>复核反映的是最新赔率变化（资金与临场信息的综合结果），不包含伤停、首发等文字情报；赔率没动不代表没有新情况。<br>
-<b>读法：</b>“改选”只说明概率第一档换了，不代表新选择一定更好；比分单格通常仍只有 8%—12%，继续结合“前三覆盖”和净胜球前二看。
+<b>读法：</b>“改选”只说明概率第一档换了，不代表新选择一定更好；比分单格通常仍只有 8%—12%，命中率以赛后校准页为准。
 </div>
 <footer>生成于 {esc(rec['at'])} · 数据来源 500.com 竞彩 · 只做概率记录，不构成投注建议。　
 <a href="比分日报_{day}.html">当日日报 →</a></footer>
@@ -1846,12 +2013,12 @@ def recheck_banner(day):
     p = REPORT_DIR / ("临场复核_%s.html" % day)
     if not rec or not p.exists():
         return ""
-    cnt = {k: sum(1 for x in rec["matches"] if x["changed"][k])
-           for k in ("pick", "score", "margin", "jq", "hf")}
+    cnt = {k: sum(1 for x in rec["matches"] if x["changed"].get(k))
+           for k in ("pick", "score", "jq", "hf")}
     return f"""<div class="rcb">
 <b>临场复核 {esc(rec['at'][11:16])}</b> · 未开赛 {rec['pending']} 场 ·
 胜平负改选 <b>{cnt['pick']}</b> · 比分改选 <b>{cnt['score']}</b> ·
-净胜球前二改选 <b>{cnt['margin']}</b> · 半全场改选 <b>{cnt['hf']}</b>
+总进球改选 <b>{cnt['jq']}</b> · 半全场改选 <b>{cnt['hf']}</b>
 <a href="临场复核_{day}.html">查看复核页 →</a></div>"""
 
 
@@ -1944,56 +2111,14 @@ def sync_result_fields(m):
     return changed
 
 
-def hit_text(m):
-    sc = split_score(m.get("score", ""))
-    if not sc or not m.get("probs"):
-        return ""
-    gh, ga = sc
-    actual = "%d-%d" % (gh, ga)
-    w = "胜负中" if outcome_of(gh, ga) == ["主胜", "平局", "客胜"].index(m["pick"]) else "胜负×"
-    if actual == (m.get("same_score") or m["pick_score"]):
-        return "比分中 " + w
-    if actual == m["pick_score"]:
-        return "最高中 " + w
-    if actual in [x[0] for x in m["top"][:3]]:
-        return "TOP3中 " + w
-    return w
-
-
-def hit_badge(m):
-    sc = split_score(m.get("score", ""))
-    if not sc:
-        return "待赛"
-    if not m.get("probs"):
-        return ""
-    actual = "%d-%d" % sc
-    if actual == (m.get("same_score") or m["pick_score"]):
-        return "比分中"
-    if actual == m["pick_score"]:
-        return "最高中"
-    if actual in [x[0] for x in m["top"][:3]]:
-        return "TOP3中"
-    if outcome_of(*sc) == ["主胜", "平局", "客胜"].index(m["pick"]):
-        return "胜负中"
-    return "未中"
-
 
 BT_FILE = DATA_DIR / "比分口径回测.json"
-
-
-def bt_summary():
-    """读回测产出的口径结论；没有跑过回测就返回 None。"""
-    try:
-        d = json.loads(BT_FILE.read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) and d.get("n") else None
-    except Exception:
-        return None
 
 
 def evaluate(data):
     """返回某天的校准指标。hit1=同向比分命中，hitg=全场最高命中，hit3/hit5=覆盖命中。"""
     res = {"n": 0, "hitw": 0, "hit1": 0, "hitg": 0, "hit3": 0, "hit5": 0, "logp": 0.0,
-           "brier": 0.0, "wlogp": 0.0, "wexp": 0.0, "e1": 0.0, "erec": 0.0, "e3": 0.0,
+           "brier": 0.0, "mbrier": 0.0, "wlogp": 0.0, "wexp": 0.0, "e1": 0.0, "erec": 0.0, "e3": 0.0,
            "e5": 0.0,
            "rr": 0.0, "err": 0.0,
            "jqn": 0, "jqhit": 0, "jqexp": 0.0, "jqlogp": 0.0, "jqbrier": 0.0}
@@ -2016,6 +2141,7 @@ def evaluate(data):
         mx = mm.get("ens") or dc_matrix(m["lambda"][0], m["lambda"][1], m.get("rho", 0))
         p = mx.get((gh, ga), 0.0)
         res["logp"] += math.log(max(p, 1e-6))
+        res["mbrier"] += sum((v - (1.0 if c == (gh, ga) else 0.0)) ** 2 for c, v in mx.items())
         res["n"] += 1
         res["hitw"] += outcome_of(gh, ga) == ["主胜", "平局", "客胜"].index(m["pick"])
         res["hit1"] += actual == (m.get("same_score") or m["pick_score"])
@@ -2099,6 +2225,12 @@ tbody tr:hover{background:#fbfdff}
   font-size:13px;white-space:nowrap}
 .pill b{margin-left:5px;font-variant-numeric:tabular-nums}
 .score{white-space:nowrap}
+td.ans{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.ans b{display:block;font-size:14px;color:#1e293b}
+td.ans em{font-style:normal;font-size:11.5px;color:#64748b}
+td.ans .mk{font-size:13px;font-weight:700;margin-left:5px}
+td.ans .mk.yes{color:#15803d}
+td.ans .mk.no{color:#b91c1c}
 .score b{font-size:16px;font-variant-numeric:tabular-nums}
 .score em{font-style:normal;margin-left:6px;font-size:12px;padding:1px 6px;border-radius:5px;
   background:#eef2f7;color:#475569;font-variant-numeric:tabular-nums}
@@ -2262,12 +2394,11 @@ def odds_panorama(data):
                 low = min(keys, key=lambda k: bfo[k])
                 act = m.get("bf_result") or ("%d:%d" % sc if sc else "")
                 actk = bf_key_of(act, keys)
-                same = m.get("same_score") or m["pick_score"]
-                same_p = m.get("same_score_p", m["pick_score_p"])
+                same = m["pick_score"]
+                same_p = m.get("pick_score_p", 0.0)
                 act_sc = score_tuple(act)
                 same_sc = score_tuple(same)
                 hit = (act_sc == same_sc) if (act_sc and same_sc) else None
-                top3 = (act_sc in [score_tuple(x[0]) for x in m["top"][:3]]) if act_sc else None
                 mhit = (actk == low) if act else None
                 if act:
                     cal["bf"]["n"] += 1
@@ -2285,8 +2416,7 @@ def odds_panorama(data):
                     chk = '<span class="badge">待赛</span>'
                 else:
                     m1 = ('<span class="badge ok">模型中</span>' if hit else
-                          ('<span class="badge mid">TOP3中</span>' if top3 else
-                           '<span class="badge no">模型未中</span>'))
+                          '<span class="badge no">模型未中</span>')
                     m2 = ('<span class="badge ok">市场中</span>' if mhit else
                           '<span class="badge no">市场未中</span>')
                     chk = verdict(m1, m2, act)
@@ -2399,8 +2529,8 @@ def odds_panorama(data):
 <h3 class="subh">比分 · 31 档赔率</h3>
 <table><colgroup><col style="width:58px"><col style="width:180px"><col>
 <col style="width:88px"><col style="width:58px"><col style="width:98px"></colgroup>
-<thead><tr><th>场次</th><th>对阵</th><th>比分赔率（小字为共识模型概率）</th>
-<th style="text-align:center">模型同向</th><th style="text-align:center">实际</th>
+<thead><tr><th>场次</th><th>对阵</th><th>比分赔率（小字为最优模型概率）</th>
+<th style="text-align:center">模型首选</th><th style="text-align:center">实际</th>
 <th style="text-align:center">核对</th></tr></thead>
 <tbody>%s</tbody></table>""" % "".join(brows)
     if jrows:
@@ -2417,11 +2547,20 @@ def odds_panorama(data):
             "".join(jrows))
     return """
 <h2 class="h2">四玩法赔率全景 · 胜平负 / 比分 / 总进球</h2>
-<p class="hint">每个玩法同时给出赔率、共识模型概率、模型首选与市场首选（最低赔率档）以及实际赛果。
-比分 31 档里琥珀色是市场最低赔率档、绿色是实际比分，小字是共识模型概率；“模型同向”与主表“同向比分”一致。
+<p class="hint">每个玩法同时给出赔率、最优模型概率、模型首选与市场首选（最低赔率档）以及实际赛果。
+比分 31 档里琥珀色是市场最低赔率档、绿色是实际比分，小字是最优模型概率；“模型首选”就是主表的比分答案。
 总进球绿色是实际档。半全场 9 档赔率见下一节，每格概率下方的小字就是对应赔率。</p>
 %s%s%s%s
 """ % (stats, wdl_tbl, bf_tbl, jq_tbl)
+
+
+def play_cell(txt, p, ok, cls=""):
+    """玩法答案单元格：一个答案 + 模型概率 + 实际核对标记（ok=None 表示未开赛）。"""
+    mark = "" if ok is None else ('<span class="mk yes">✓</span>' if ok
+                                  else '<span class="mk no">×</span>')
+    prob = "" if p is None else '<em>%.1f%%</em>' % (p * 100)
+    return ('<td class="ans %s"><b>%s</b>%s%s</td>'
+            % (cls, esc(txt), prob, mark))
 
 
 def render_day(data):
@@ -2434,74 +2573,51 @@ def render_day(data):
             continue
         p = m["probs"]
         name = m["pick"]
-        col, bg = OUT[name]
         sc = split_score(m.get("score", ""))
+        actual = "%d-%d" % sc if sc else ""
         w = "hit" if sc and outcome_of(*sc) == ["主胜", "平局", "客胜"].index(name) else (
             "miss" if sc else "")
-        s_hit = "hit" if sc and "%d-%d" % sc == (m.get("same_score") or m["pick_score"]) else ""
-        same = m.get("same_score") or m["pick_score"]
-        same_p = m.get("same_score_p", m["pick_score_p"])
-        mtxt = m.get("margin_pair")
-        mp = m.get("margin_pair_p")
-        midx = m.get("margin_pair_idx")
-        if not mtxt or mp is None or not midx:
-            try:
-                midx, mp, mtxt = dir_margin_pair(model_matrices(m).get("ens") or {})
-            except Exception:
-                midx, mp, mtxt = None, None, None
-        band_hit = bool(sc) and midx is not None and margin_index(*sc) in midx
-        alt_bits = []
-        if same != m["pick_score"]:
-            alt_bits.append("全场最高 %s %.1f%%" % (m["pick_score"], m["pick_score_p"] * 100))
-        if mtxt and mp is not None:
-            alt_bits.append("净胜球 %s %.0f%%%s" % (
-                mtxt, mp * 100,
-                (" ✓" if band_hit else " ×") if sc else ""))
-        alt = ('<div class="alt">%s</div>' % " · ".join(alt_bits)) if alt_bits else ""
-        # 半全场：前三 + 实际结果（9 档全算，只把最有信息量的三档摆出来）
+        # 四玩法各只有一个答案：胜平负、比分（矩阵最高格）、总进球（最高一档）、半全场（最高一档）
+        score_ans = m["pick_score"]
+        jq_model = m.get("jq_model") or []
+        jq_i = m.get("jq_pick")
+        if jq_i is None and len(jq_model) == 8:
+            jq_i = max(range(8), key=lambda k: jq_model[k])
+        jq_i = int(jq_i) if jq_i is not None and 0 <= int(jq_i) < 8 else None
+        jq_act = m.get("jq_result")
+        if jq_act is None and sc:
+            jq_act = jq_index(sc[0] + sc[1])
         hf = m.get("hf")
         if (not hf or len(hf) != 9) and m.get("lambda"):
             try:
                 hf = hf_probs(m["lambda"][0], m["lambda"][1], rho=m.get("rho", RHO))
             except Exception:
                 hf = None
-        hf_cell = '<td class="hf">—</td>'
-        if hf and len(hf) == 9:
-            order = sorted(range(9), key=lambda i: -hf[i])
-            hcode = HF_VALUES[order[0]]
-            hact = m.get("hf_result") if m.get("hf_result") in HF_VALUES else ""
-            if hact:
-                hcls = "ok" if hact == hcode else "no"
-                hact_html = f'<small class="{hcls}">实际 {hf_label(hact)}</small>'
-            else:
-                hact_html = '<small>实际 —</small>'
-            nxt = ""
-            if len(order) > 1:
-                nxt = (f'<small class="next">次 {hf_label(HF_VALUES[order[1]])} '
-                       f'{hf[order[1]]*100:.1f}%')
-                if len(order) > 2:
-                    nxt += (f' · 三 {hf_label(HF_VALUES[order[2]])} '
-                            f'{hf[order[2]]*100:.1f}%')
-                nxt += '</small>'
-            hf_cell = (f'<td class="hf"><b>{hf_label(hcode)}</b><em>{hf[order[0]]*100:.1f}%</em>'
-                       f'{nxt}{hact_html}</td>')
-        t3 = [x[0] for x in m["top"][:3]]
-        t3_hit = "hit" if sc and "%d-%d" % sc in t3 else ("miss" if sc else "")
-        chips = "".join(
-            f'<span class="chip{" on" if i == 0 else ""}">{s}<b>{v*100:.1f}%</b></span>'
-            for i, (s, v) in enumerate(m["top"][:3]))
-        if not sc:
+        hf = hf if hf and len(hf) == 9 else None
+        hf_ans = m.get("hf_pick") if m.get("hf_pick") in HF_VALUES else (
+            HF_VALUES[max(range(9), key=lambda i: hf[i])] if hf else "")
+        hf_p = m.get("hf_pick_p")
+        if hf_p is None and hf and hf_ans:
+            hf_p = hf[HF_VALUES.index(hf_ans)]
+        hact = m.get("hf_result") if m.get("hf_result") in HF_VALUES else ""
+        oks = [None if not sc else w == "hit",
+               None if not sc else actual == score_ans,
+               None if (jq_i is None or jq_act is None) else int(jq_act) == jq_i,
+               None if (not hact or not hf_ans) else hact == hf_ans]
+        ans_cells = (
+            play_cell(name, max(p), oks[0])
+            + play_cell(score_ans, m.get("pick_score_p"), oks[1])
+            + play_cell(("%s 球" % JQ_TXT[jq_i]) if jq_i is not None else "—",
+                        jq_model[jq_i] if len(jq_model) == 8 and jq_i is not None else None,
+                        oks[2])
+            + play_cell(hf_label(hf_ans) if hf_ans else "—", hf_p, oks[3]))
+        settled = [o for o in oks if o is not None]
+        if not settled:
             badge = '<span class="badge">待赛</span>'
-        elif "%d-%d" % sc == same:
-            badge = '<span class="badge ok">比分中</span>'
-        elif "%d-%d" % sc == m["pick_score"]:
-            badge = '<span class="badge ok">最高中</span>'
-        elif "%d-%d" % sc in t3:
-            badge = '<span class="badge ok">TOP3中</span>'
-        elif w == "hit":
-            badge = '<span class="badge mid">胜负中</span>'
         else:
-            badge = '<span class="badge no">未中</span>'
+            k = sum(1 for o in settled if o)
+            cls = "ok" if oks[1] else ("mid" if k else "no")
+            badge = '<span class="badge %s">%d/%d 中</span>' % (cls, k, len(settled))
         rows.append(f"""
       <tr>
         <td class="no">{esc(m['no'])}</td>
@@ -2510,76 +2626,14 @@ def render_day(data):
         <td class="kick" title="{esc(m.get('kickoff',''))}">{esc((m.get('kickoff','') or '')[5:16])}</td>
         <td><div class="segs">{seg_bar(p)}</div>
           <div class="nums"><i style="color:{OUT['主胜'][0]}">{p[0]*100:.0f}%</i><i style="color:{OUT['平局'][0]}">{p[1]*100:.0f}%</i><i style="color:{OUT['客胜'][0]}">{p[2]*100:.0f}%</i></div></td>
-        <td><span class="pill" style="color:{col};background:{bg};border-color:{col}33">{name}<b>{max(p)*100:.0f}%</b></span></td>
-        <td class="score"><b>{same}</b><em class="{s_hit}">{same_p*100:.1f}%</em>{alt}</td>
-        {hf_cell}
-        <td><div class="chips">{chips}</div></td>
+        {ans_cells}
         <td class="act {w}">{esc(m.get('score','')) or '—'}</td>
         <td>{badge}</td>
       </tr>""")
     body = "".join(rows)
 
-    # ---- 多模型对照
-    ms = model_stats(data)
-    mrows = []
-    agree = 0
-    for m in data["matches"]:
-        mx = model_matrices(m)
-        if not mx:
-            continue
-        sc = split_score(m.get("score", ""))
-        actual = "%d-%d" % sc if sc else ""
-        picks = [same_pick(mx[k])[0] for k in ("dc", "poi", "mkt", "tgs") if k in mx]
-        if picks and len(set(picks)) == 1:
-            agree += 1
-        mh = [same_pick(mx[k])[0] for k in ("dc", "poi", "mkt", "tgs", "ens") if k in mx]
-        hit_any = bool(actual) and actual in mh
-        cells = ""
-        for k in ("dc", "poi", "mkt", "tgs", "ens"):
-            if k not in mx:
-                cells += '<td class="mc">—</td>'
-                continue
-            pk, pp, _ = model_pick(mx[k])
-            sk, sp, _ = same_pick(mx[k])
-            style = (' style="background:#d9f2e3;color:#166534"' if sk == actual else "")
-            cells += (f'<td class="mc{" ens" if k == "ens" else ""}"{style}><b>{sk}</b>'
-                      f'<em>{sp*100:.1f}%</em><small>最高 {pk} {pp*100:.0f}%</small></td>')
-        badge = ('<span class="badge ok">中</span>' if hit_any else
-                 ('<span class="badge no">未中</span>' if actual else '<span class="badge">待赛</span>'))
-        mrows.append(f"""
-      <tr><td class="no">{esc(m['no'])}</td>
-        <td class="teams" title="{esc(m['home'])} vs {esc(m['away'])}"><b>{esc(m['home'])}</b><span>vs</span>{esc(m['away'])}</td>
-        {cells}<td class="act">{esc(m.get('score','')) or '—'}</td>
-        <td style="text-align:center">{badge}</td></tr>""")
-    model_block = ""
-    if mrows:
-        strips = ""
-        for k in MODEL_KEYS:
-            st = ms[k]
-            if not st["n"]:
-                continue
-            ln = st["n"]
-            strips += f"""
-  <div><span>{MODEL_TXT[k]}</span><b>{st['hits']}/{ln}</b><em>同向命中 · 期望 {st['exps']:.2f} · 最高格 {st['hit']}/{ln} · log {st['logp']/ln:.3f} · Brier {st['brier']/ln:.3f}</em></div>"""
-        model_block = f"""
-<h2 class="h2">多模型对照 · 共 {len(mrows)} 场</h2>
-<p class="hint">每个模型各算一张比分矩阵，浅蓝底色那一列是共识：DC = 用胜平负赔率反解期望进球再做 Dixon-Coles 低比分修正；
-泊松 = 同一套拟合但去掉修正；市场 = 比分玩法 31 档赔率 Shin 去水；总进球 = 市场 0—7+ 总进球分布 × DC 的同进球档内比分形状。
-共识按 DC 30% / 泊松 10% / 市场 35% / 总进球 25% 加权。
-表内大字是各模型自己胜负方向内的最高比分（同向比分），小字才是整张矩阵的最高格。
-四个模型同向比分完全一致的场次：{agree} 场。单格概率 10% 上下是常态，1-1 常是“最高的一格”，但不代表它大概率发生。</p>
-<div class="hfstats">{strips}</div>
-<table><colgroup><col style="width:58px"><col style="width:186px">
-<col style="width:92px"><col style="width:92px"><col style="width:92px"><col style="width:92px"><col style="width:92px">
-<col style="width:58px"><col style="width:52px"></colgroup>
-<thead><tr><th>场次</th><th>对阵</th><th style="text-align:center">DC</th><th style="text-align:center">泊松</th>
-<th style="text-align:center">市场</th><th style="text-align:center">总进球</th><th style="text-align:center">共识</th>
-<th style="text-align:center">实际</th><th style="text-align:center">核对</th></tr></thead>
-<tbody>{''.join(mrows)}</tbody></table>"""
-
     # ---- 半全场区块：9 档概率热力表
     hf_rows, hf_exp, hf_done, hf_hit, hf_mkt, hf_exp_done = [], 0.0, 0, 0, 0, 0.0
-    hf_top1 = {}
     for m in data["matches"]:
         hf = m.get("hf")
         if not hf or len(hf) != 9:
@@ -2591,7 +2645,6 @@ def render_day(data):
         hi = order[0]
         pick = HF_VALUES[hi]
         hf_exp += hf[hi]
-        hf_top1[pick] = hf_top1.get(pick, 0) + 1
         mk = m.get("bq_probs")
         if (not mk or len(mk) != 9) and m.get("bq_odds"):
             try:
@@ -2613,7 +2666,7 @@ def render_day(data):
                 hf_hit += 1
         bqo = m.get("bq_odds")
         bqo = bqo if isinstance(bqo, list) and len(bqo) == 9 else None
-        rank = {hi: "①", order[1]: "②", order[2]: "③"} if len(order) > 2 else {hi: "①"}
+        rank = {hi: "①"}
         cells = []
         for i, code in enumerate(HF_VALUES):
             p = hf[i]
@@ -2652,14 +2705,10 @@ def render_day(data):
                         f'<small class="od">{mk[mi]*100:.1f}%</small></td>')
         else:
             mkt_cell = '<td class="hfc">—</td>'
-        top3 = "".join(
-            f'<div>{rk}{hf_label(HF_VALUES[k])} <b>{hf[k]*100:.1f}%</b></div>'
-            for rk, k in zip("①②③", order[:3]))
         hf_rows.append(f"""
       <tr>
         <td class="no">{esc(m['no'])}</td>
         <td class="teams" title="{esc(m['home'])} vs {esc(m['away'])}"><b>{esc(m['home'])}</b><span>vs</span>{esc(m['away'])}</td>
-        <td class="hftop">{top3}</td>
         {''.join(cells)}
         {mkt_cell}
         <td class="hfc" style="color:{dv_col};font-weight:600">{dv_txt}</td>
@@ -2675,12 +2724,10 @@ def render_day(data):
         hl_col = "#94a3b8" if hl is None else ("#15803d" if hl > -math.log(9) else "#b45309")
         hb_col = "#94a3b8" if hb is None else ("#15803d" if hb < 8 / 9 else "#b45309")
         hf_rate = (f"{hs['hit']/hs['n']*100:.0f}% · 期望 {hf_exp_done:.2f}" if hs["n"] else "")
-        hf_t3 = (f"{hs['top3']/hs['n']*100:.0f}% · {hs['top3']}/{hs['n']}" if hs["n"] else "—")
         stats = f"""
 <div class="hfstats">
   <div><span>已核对</span><b>{hs['n']}</b><em>场</em></div>
   <div><span>首选命中</span><b>{hs['hit'] if hs['n'] else '—'}</b><em>{hf_rate}</em></div>
-  <div><span>前三覆盖</span><b>{hs['top3'] if hs['n'] else '—'}</b><em>{hf_t3}</em></div>
   <div><span>平均 log</span><b style="color:{hl_col}">{'—' if hl is None else f'{hl:.3f}'}</b><em>盲猜 −2.197</em></div>
   <div><span>Brier</span><b style="color:{hb_col}">{'—' if hb is None else f'{hb:.3f}'}</b><em>盲猜 0.889</em></div>
   <div><span>全日期望命中</span><b>{hf_exp:.2f}</b><em>场</em></div>
@@ -2688,31 +2735,18 @@ def render_day(data):
 </div>"""
         hf_block = f"""
 <h2 class="h2">半全场 · 9 档赔率与概率</h2>
-<p class="hint">9 种“半场/全场”组合全部参与计算，行内 9 格大字是模型概率、下方小字是对应赔率；① ② ③ 标出概率最高的三档，深蓝为第一档，绿格为实际结果。
+<p class="hint">9 种“半场/全场”组合全部参与计算，答案是深蓝底的那一档；行内 9 格大字是模型概率、下方小字是对应赔率，绿格为实际结果。
 “市场首选”是九档赔率最低的一档，“市场差”= 模型第一档概率 − 九档赔率 Shin 去水后同一档概率，正数表示模型比市场更看好这一档。</p>
 {stats}
-<table><colgroup><col style="width:58px"><col style="width:180px"><col style="width:146px">
+<table><colgroup><col style="width:58px"><col style="width:180px">
 {"".join('<col style="width:52px">' for _ in HF_VALUES)}<col style="width:70px"><col style="width:50px"><col style="width:58px"><col style="width:52px"></colgroup>
-<thead><tr><th>场次</th><th>对阵</th><th>前三</th>{hf_head}<th style="text-align:center">市场首选</th><th style="text-align:center">市场差</th><th style="text-align:center">实际</th><th style="text-align:center">核对</th></tr></thead>
+<thead><tr><th>场次</th><th>对阵</th>{hf_head}<th style="text-align:center">市场首选</th><th style="text-align:center">市场差</th><th style="text-align:center">实际</th><th style="text-align:center">核对</th></tr></thead>
 <tbody>{''.join(hf_rows)}</tbody></table>"""
 
     late = '<span class="late">事后补测，不计入校准</span>' if data.get("late") else ""
     odds_block = odds_panorama(data)
     rho = next((m.get("rho", 0.0) for m in data["matches"] if m.get("rho") is not None), 0.0)
-    hf_top1_txt = "、".join("%s %d 场" % (hf_label(k), v)
-                           for k, v in sorted(hf_top1.items(), key=lambda kv: -kv[1]))
-    mk_same = mk_n = 0
-    for m in data["matches"]:
-        bq = m.get("bq_probs")
-        if not bq or len(bq) != 9:
-            continue
-        mk_n += 1
-        if HF_VALUES[max(range(9), key=lambda i: bq[i])] in ("3-3", "0-0"):
-            mk_same += 1
     hf_final = hf_stats(data)
-    hf_cal_txt = ("模型第一档命中 %d/%d、前三覆盖 %d/%d" %
-                  (hf_final["hit"], hf_final["n"], hf_final["top3"], hf_final["n"])
-                  if hf_final["n"] else "本日尚未开赛核对，累计数据见汇总页")
     wd = "一二三四五六日"[dt.date.fromisoformat(day).weekday()]
     cards = f"""
   <div class="card"><span>场次</span><b>{n}</b></div>
@@ -2720,19 +2754,13 @@ def render_day(data):
   <div class="card"><span>已核对</span><b>{ev['n']}</b><em>场</em></div>"""
     if ev["n"]:
         cards += f"""
-  <div class="card"><span>胜负命中</span><b>{ev['hitw']}/{ev['n']}</b><em>{ev['hitw']/ev['n']*100:.0f}%</em></div>
-  <div class="card"><span>比分命中</span><b>{ev['hit1']}/{ev['n']}</b><em>最高格 {ev['hitg']} · TOP3 {ev['hit3']}</em></div>
-  <div class="card"><span>比分前三覆盖</span><b>{ev['hit3']}/{ev['n']}</b><em>{ev['hit3']/ev['n']*100:.0f}%</em></div>
-  <div class="card"><span>比分前五覆盖</span><b>{ev['hit5']}/{ev['n']}</b><em>{ev['hit5']/ev['n']*100:.0f}%</em></div>
-  <div class="card"><span>总进球命中</span><b>{ev['jqhit']}/{ev['jqn']}</b><em>{ev['jqhit']/ev['jqn']*100:.0f}%</em></div>"""
-    bt = bt_summary()
-    bt_txt = ("回测 %d 场：前三 %.1f%%、前五 %.1f%%，每命中一场约需 %.1f/%.1f 注" % (
-        bt["n"], bt["top3_rate"] * 100, bt["top5_rate"] * 100,
-        bt["top3_cost"], bt["top5_cost"])) if bt else "回测页尚未生成（跑一次 --backtest）"
-    cover_note = f"""
-<div class="rcb">📊 <b>覆盖口径（本日 {n} 场）：</b>每场取概率前三共 <b>{3 * n} 注</b>，期望命中
-<b>{ev['e3']:.2f} 场</b>；取前五共 <b>{5 * n} 注</b>，期望命中 <b>{ev['e5']:.2f} 场</b>。{bt_txt}。
-覆盖率随注数线性上升，单注期望不变。<a href="比分口径回测.html">口径依据与检验</a></div>"""
+  <div class="card"><span>胜平负命中</span><b>{ev['hitw']}/{ev['n']}</b><em>{ev['hitw']/ev['n']*100:.0f}%</em></div>
+  <div class="card"><span>比分命中</span><b>{ev['hitg']}/{ev['n']}</b><em>{ev['hitg']/ev['n']*100:.0f}%</em></div>
+  <div class="card"><span>总进球命中</span><b>{ev['jqhit']}/{ev['jqn']}</b><em>{ev['jqhit']/max(1, ev['jqn'])*100:.0f}%</em></div>
+  <div class="card"><span>半全场命中</span><b>{hf_final['hit']}/{hf_final['n']}</b><em>{(hf_final['hit']/hf_final['n']*100) if hf_final['n'] else 0:.0f}%</em></div>"""
+    ans_note = f"""
+<div class="rcb">📌 <b>每玩法一个答案（本日 {n} 场）：</b>胜平负、比分、总进球、半全场各只给一个结果，对了就算中、错了就算错，没有第二选择。
+本页是模型自己的历史核对；<a href="../新版/报告/今日推荐_{day}.html">今日推荐页</a>的“历史实际命中率”统计的是真按这些答案出票后的命中情况。</div>"""
     return f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2740,43 +2768,38 @@ def render_day(data):
 <body><div class="wrap">
 <header>
   <div><h1>竞彩比分概率日报{late}</h1>
-    <div class="sub">Shin 去水 · DC / 泊松 / 市场比分 / 总进球 四模型共识 · 只做概率分布与校准记录</div></div>
+    <div class="sub">Shin 去水 · 每玩法一个答案 · 页面只用一个最优模型（市场四源加权）· 只做概率分布与校准记录</div></div>
   <div class="stamp"><b>{day}（周{wd}）</b><br>封存 {esc(data.get('sealed_at',''))}<br>样本 {n} 场</div>
 </header>
 <div class="cards">{cards}</div>
-{cover_note}
+{ans_note}
 {recheck_banner(day)}
 <table>
 <colgroup><col style="width:50px"><col style="width:52px"><col style="width:168px">
-<col style="width:82px"><col style="width:140px"><col style="width:82px">
-<col style="width:170px"><col style="width:140px"><col style="width:160px"><col style="width:60px"><col style="width:70px"></colgroup>
+<col style="width:82px"><col style="width:140px"><col style="width:92px">
+<col style="width:86px"><col style="width:82px"><col style="width:96px"><col style="width:60px"><col style="width:80px"></colgroup>
 <thead><tr><th>场次</th><th>联赛</th><th>对阵</th><th>开球</th><th>胜 / 平 / 负</th>
-<th>预测胜负</th><th>同向比分</th><th>半全场</th><th>概率前三</th><th>实际</th><th>核对</th></tr></thead>
+<th>胜平负</th><th>比分</th><th>总进球</th><th>半全场</th><th>实际</th><th>核对</th></tr></thead>
 <tbody>{body}</tbody></table>
 {odds_block}
 {hf_block}
-{model_block}
 <footer>
-<b>读法：</b>“同向比分”是限定在“预测胜负”方向内的最高比分，和胜负判断一致；“净胜球”把比分矩阵按赢几球合并，单档通常 30%—45%，比单格稳；“全场最高”是整张比分矩阵里概率最高的一格，常是 1-1，但一般只有 10%—14%——它是最高的一格，不是大概率事件。TOP3 仍按整张矩阵取，“前三覆盖”是这三格概率之和，通常 28%—35%。<br>
-<b>半全场栏：</b>大字是第一档（概率最高的“半场/全场”），下面“次 / 三”是第二、三档，最下面是实际结果；绿=中、红=未中，待赛显示“实际 —”。9 种组合全部参与计算，完整分布与市场对照在下方“半全场分布”表。半全场单格天然只有三成左右命中，低于 45% 只作参考，不串关；高把握档按单关出票。<br>
-<b>半全场第一档分布：</b>本日 {hf_top1_txt or '—'}。胜/胜、负/负 占多数不是模型只算这两种，而是 9 档里它们通常最高；有九档赔率的 {mk_n} 场里，市场赔率最低的一档也有 {mk_same} 场落在这两类。其余组合常在 2%—14%，会作为第二、三档出现。<br>
-<b>量级：</b>同向比分概率多在 7%—12%，{n} 场合计期望命中 {ev['erec']:.2f} 场（全场最高格期望 {ev['e1']:.2f} 场）；TOP3 合计 {ev['e3']:.2f} 场、TOP5 合计 {ev['e5']:.2f} 场。胜负命中率正常区间 50%—55%。模型拟合误差 {ev['err']:.5f}（越小越贴近市场隐含概率）；低比分相关系数 ρ={rho:.2f}，用于把 0-0、1-0、0-1、1-1 四格重新分配，且拟合时一并纳入，避免二次放大小比分。<br>
-<b>多模型：</b>DC、泊松、市场比分、总进球四种口径各出一张矩阵，主表与卡片用共识（40% 模型 + 60% 市场口径）。历史记录已按同一套输入（赛前赔率）重算，不用赛果反推。<br>
-<b>半全场：</b>把全场期望进球按 {HF_SHARE*100:.0f}% / {100-HF_SHARE*100:.0f}% 拆到上下半场，两段各用一版 Dixon-Coles 矩阵（同一个 ρ={rho:.2f}，修正半场 0-0、1-1 被独立泊松低估的问题），再组合成 9 档。191 场同窗口回测把半场占比从 45% 调到 40%（log 1.853、Brier 0.7871，均优于 45% 的 1.867 / 0.7880）；翻盘格再按实测做七成收缩校准：胜/负由 2.5% 提到 3.9%、负/胜由 2.9% 提到 3.8%（实际 4.7% / 4.2%），补上“领先方收着踢、落后方压上”的低估。首选命中率仍在 33% 左右，这是 9 选 1 的结构上限。所以半全场只在高把握（≥45%）时按单关出票（校准后回测 23 注 15 中、ROI 105.8%），2 串 1 联合概率就掉到 20% 以下，3 串 1 只剩 5%—10%，这是之前“总不中”的主因。{hf_cal_txt}；前三覆盖更能说明“九种结果都在算”，而不是只押两种。市场概率由 9 档赔率 Shin 去水得到，不是官方口径，只作对照。平均 log 取实际结果那一档概率的自然对数再平均，越高越好；九档 Brier 是 9 档概率与实际结果的平方误差之和再平均，越低越好。两者盲猜基准分别为 −2.197 与 0.889，绿字优于盲猜、橙字不如盲猜。<br>
-<b>四玩法赔率：</b>胜平负 3 档、比分 31 档（含“胜/平/负其它”）、总进球 0—7+ 八档、半全场 9 档，四类赔率都在赛前抓取并随记录封存，报告里逐场列出原始赔率、去水概率、共识模型概率、模型首选与市场最低赔率档。总进球实际值 7 球及以上统一记为 7+；比分比对时未单列的比分归入对应的“其它”档。<br>
+<b>怎么看：</b>每场四个玩法各只有一个答案，绿勾＝中、红叉＝未中、待赛不标。比分答案取整张比分矩阵概率最高的那一格，通常只有 9%—14%，单格命中本来就低，看的是长期命中率而不是单场。<br>
+<b>模型：</b>页面只用一个最优模型——把 DC 修正矩阵、纯泊松矩阵、市场比分盘、市场总进球盘按历史权重合成一张比分矩阵；胜平负、比分、总进球、半全场四个答案都从这同一张矩阵（同一套期望进球）换算，不再并列展示各口径。逐模型的技术对照只在“走步回测”页保留。<br>
+<b>半全场栏：</b>答案是九档里概率最高的一档（深蓝底 ①），9 种组合全部参与计算，完整分布与市场赔率对照在下方热力表。半全场单格天然只有三成左右命中。<br>
+<b>四玩法赔率：</b>胜平负 3 档、比分 31 档（含“胜/平/负其它”）、总进球 0—7+ 八档、半全场 9 档，四类赔率都在赛前抓取并随记录封存。总进球实际值 7 球及以上统一记为 7+；比分比对时未单列的比分归入对应的“其它”档。<br>
+<b>量级：</b>{n} 场里比分答案合计期望命中 {ev['e1']:.2f} 场，胜负命中率正常区间 50%—55%。模型拟合误差 {ev['err']:.5f}（越小越贴近市场隐含概率）；低比分相关系数 ρ={rho:.2f}，用于把 0-0、1-0、0-1、1-1 四格重新分配。<br>
 <b>声明：</b>本页是概率分布与赛前记录，不构成任何投注建议。　<a href="汇总.html" style="color:#1f3b63">累计校准 →</a>
 </footer>
 </div></body></html>"""
 
 
 def render_index(days):
-    tot = {"n": 0, "hitw": 0, "hit1": 0, "hitg": 0, "hit3": 0, "hit5": 0, "logp": 0.0, "brier": 0.0,
-           "wlogp": 0.0, "wexp": 0.0,
-           "e1": 0.0, "erec": 0.0, "e3": 0.0, "e5": 0.0, "rr": 0.0, "hfn": 0, "hfh": 0, "hft3": 0,
-           "hflogp": 0.0, "hfbrier": 0.0, "hfexp": 0.0,
+    """累计校准页：四玩法每玩法一个答案，全部来自同一个最优模型（共识矩阵）。"""
+    tot = {"n": 0, "hitw": 0, "hitg": 0, "logp": 0.0, "mbrier": 0.0, "brier": 0.0,
+           "wlogp": 0.0, "wexp": 0.0, "e1": 0.0, "rr": 0.0,
+           "hfn": 0, "hfh": 0, "hflogp": 0.0, "hfbrier": 0.0, "hfexp": 0.0,
            "jqn": 0, "jqhit": 0, "jqexp": 0.0, "jqlogp": 0.0, "jqbrier": 0.0}
-    mtot = {k: {"n": 0, "hit": 0, "exp": 0.0, "hits": 0, "exps": 0.0,
-                "logp": 0.0, "brier": 0.0} for k in MODEL_KEYS}
     rows = []
     for data in sorted(days, key=lambda d: d["date"], reverse=True):
         ev = evaluate(data)
@@ -2784,16 +2807,9 @@ def render_index(days):
             continue
         hs = hf_stats(data)
         ev["hfn"], ev["hfh"] = hs["n"], hs["hit"]
-        ev["hft3"] = hs["top3"]
         ev["hflogp"], ev["hfbrier"] = hs["logp"], hs["brier"]
         ev["hfexp"] = hs["exp"]
-        mst = model_stats(data)
-        for k in MODEL_KEYS:
-            for f in mtot[k]:
-                mtot[k][f] += mst[k][f]
-        for k in ("n", "hitw", "hit1", "hitg", "hit3", "hit5", "logp", "brier", "e1", "erec", "e3", "e5", "rr",
-                  "wlogp", "wexp", "hfn", "hfh", "hft3", "hflogp", "hfbrier", "hfexp",
-                  "jqn", "jqhit", "jqexp", "jqlogp", "jqbrier"):
+        for k in tot:
             tot[k] += ev[k]
         rate = lambda a, b: ("%.1f%%" % (a / b * 100)) if b else "—"
         hl = (ev["hflogp"] / ev["hfn"]) if ev["hfn"] else None
@@ -2804,12 +2820,9 @@ def render_index(days):
   <td class="no"><a href="比分日报_{data['date']}.html">{data['date']}</a></td>
   <td>{len(data['matches'])}</td><td>{ev['n']}</td>
   <td>{ev['hitw']} <span class="badge">{rate(ev['hitw'],ev['n'])}</span></td>
-  <td>{ev['hit1']} <span class="badge">{rate(ev['hit1'],ev['n'])}</span></td>
   <td>{ev['hitg']} <span class="badge">{rate(ev['hitg'],ev['n'])}</span></td>
-  <td>{ev['hit3']} <span class="badge">{rate(ev['hit3'],ev['n'])}</span></td>
-  <td>{ev['hit5']} <span class="badge">{rate(ev['hit5'],ev['n'])}</span></td>
+  <td>{ev['jqhit']} <span class="badge">{rate(ev['jqhit'],ev['jqn'])}</span></td>
   <td>{ev['hfh']} <span class="badge">{rate(ev['hfh'],ev['hfn'])}</span></td>
-  <td>{ev['hft3']} <span class="badge">{rate(ev['hft3'],ev['hfn'])}</span></td>
   <td style="color:{hl_col}">{"%.3f" % hl if hl is not None else '—'}</td>
   <td style="color:{hb_col}">{"%.4f" % hb if hb is not None else '—'}</td>
   <td>{"%.3f" % (ev['logp']/ev['n']) if ev['n'] else '—'} / {math.log(1/81):.3f}</td>
@@ -2817,39 +2830,12 @@ def render_index(days):
     n = tot["n"]
     cards = f"""
   <div class="card"><span>累计已核对</span><b>{n}</b><em>场</em></div>
-  <div class="card"><span>胜负命中</span><b>{("%.1f%%" % (tot['hitw']/n*100)) if n else "—"}</b><em>{tot['hitw']}/{n}</em></div>
-  <div class="card"><span>同向比分命中</span><b>{("%.1f%%" % (tot['hit1']/n*100)) if n else "—"}</b><em>{tot['hit1']}/{n}</em></div>
-  <div class="card"><span>全场最高格命中</span><b>{("%.1f%%" % (tot['hitg']/n*100)) if n else "—"}</b><em>{tot['hitg']}/{n}</em></div>
-  <div class="card"><span>TOP3 命中</span><b>{("%.1f%%" % (tot['hit3']/n*100)) if n else "—"}</b><em>{tot['hit3']}/{n}</em></div>
-  <div class="card"><span>TOP5 命中</span><b>{("%.1f%%" % (tot['hit5']/n*100)) if n else "—"}</b><em>{tot['hit5']}/{n}</em></div>
+  <div class="card"><span>胜平负命中</span><b>{("%.1f%%" % (tot['hitw']/n*100)) if n else "—"}</b><em>{tot['hitw']}/{n}</em></div>
+  <div class="card"><span>比分命中</span><b>{("%.1f%%" % (tot['hitg']/n*100)) if n else "—"}</b><em>{tot['hitg']}/{n}</em></div>
   <div class="card"><span>总进球命中</span><b>{("%.1f%%" % (tot['jqhit']/tot['jqn']*100)) if tot['jqn'] else "—"}</b><em>{tot['jqhit']}/{tot['jqn']}</em></div>
-  <div class="card"><span>总进球 log / Brier</span><b>{("%.3f" % (tot['jqlogp']/tot['jqn'])) if tot['jqn'] else "—"}</b><em>{("%.4f" % (tot['jqbrier']/tot['jqn'])) if tot['jqn'] else "—"}</em></div>
   <div class="card"><span>半全场命中</span><b>{("%.1f%%" % (tot['hfh']/tot['hfn']*100)) if tot['hfn'] else "—"}</b><em>{tot['hfh']}/{tot['hfn']}</em></div>
-  <div class="card"><span>半全场前三</span><b>{("%.1f%%" % (tot['hft3']/tot['hfn']*100)) if tot['hfn'] else "—"}</b><em>{tot['hft3']}/{tot['hfn']}</em></div>
-  <div class="card"><span>半全场 log / Brier</span><b>{("%.3f" % (tot['hflogp']/tot['hfn'])) if tot['hfn'] else "—"}</b><em>{("%.4f" % (tot['hfbrier']/tot['hfn'])) if tot['hfn'] else "—"}</em></div>
+  <div class="card"><span>比分矩阵 log / Brier</span><b>{("%.3f" % (tot['logp']/n)) if n else "—"}</b><em>{("%.4f" % (tot['mbrier']/n)) if n else "—"}</em></div>
   <div class="card"><span>1X2 Brier</span><b>{("%.4f" % (tot['brier']/n)) if n else "—"}</b></div>"""
-    mrows = []
-    for k in MODEL_KEYS:
-        st = mtot[k]
-        if not st["n"]:
-            continue
-        mm = st["n"]
-        lv = st["logp"] / mm
-        bv = st["brier"] / mm
-        mrows.append(f"""<tr><td>{MODEL_TXT[k]}</td><td>{mm}</td>
-  <td>{st['hits']}</td><td>{st['hits']/mm*100:.1f}%</td><td>{st['exps']:.2f}</td>
-  <td>{st['hit']}/{mm}</td>
-  <td>{lv:.3f}</td>
-  <td>{bv:.4f}</td></tr>""")
-    model_tbl = f"""
-<h2 class="h2">多模型累计校准</h2>
-<p class="hint">“同向命中”是各模型在自己预测的胜负方向内挑最高比分后的命中；“最高格命中”是整张矩阵最高格（常为 1-1）的命中。
-log 与 Brier 衡量整张矩阵，和挑哪一格无关；均匀盲猜基准为 log −4.394、Brier 0.9877，log 越高、Brier 越低越好。
-市场、总进球只统计有对应赔率的场次。共识是 DC 30% / 泊松 10% / 市场 35% / 总进球 25% 的加权矩阵。</p>
-<table><colgroup><col style="width:130px"><col style="width:76px"><col style="width:80px">
-<col style="width:76px"><col style="width:80px"><col style="width:92px"><col style="width:90px"><col style="width:88px"></colgroup>
-<thead><tr><th>模型</th><th>已核对</th><th>同向命中</th><th>命中率</th><th>期望命中</th><th>最高格命中</th><th>平均 log</th><th>Brier</th></tr></thead>
-<tbody>{''.join(mrows)}</tbody></table>""" if mrows else ""
 
     def frow(name, nn, hit, exp, logp, blog, brier, bbrier):
         if not nn:
@@ -2866,9 +2852,9 @@ log 与 Brier 衡量整张矩阵，和挑哪一格无关；均匀盲猜基准为
         frow("胜平负", n, tot["hitw"], tot["wexp"],
              (tot["wlogp"] / n if n else 0), -math.log(3),
              (tot["brier"] / n if n else 0), 2 / 3),
-        frow("比分", n, tot["hit1"], tot["erec"],
-             (mtot["ens"]["logp"] / mtot["ens"]["n"] if mtot["ens"]["n"] else 0), math.log(1 / 81),
-             (mtot["ens"]["brier"] / mtot["ens"]["n"] if mtot["ens"]["n"] else 0), 80 / 81),
+        frow("比分", n, tot["hitg"], tot["e1"],
+             (tot["logp"] / n if n else 0), math.log(1 / 81),
+             (tot["mbrier"] / n if n else 0), 80 / 81),
         frow("总进球", tot["jqn"], tot["jqhit"], tot["jqexp"],
              (tot["jqlogp"] / tot["jqn"] if tot["jqn"] else 0), -math.log(8),
              (tot["jqbrier"] / tot["jqn"] if tot["jqn"] else 0), 7 / 8),
@@ -2878,12 +2864,13 @@ log 与 Brier 衡量整张矩阵，和挑哪一格无关；均匀盲猜基准为
     ]
     four_tbl = f"""
 <h2 class="h2">四玩法累计校准</h2>
-<p class="hint">胜平负取三个方向里概率最高的一档；比分“首选”用同向比分（预测胜负方向内的最高比分），log / Brier 按整张 9×9 矩阵计；
-总进球取 0—7+ 八档里概率最高的一档；半全场取九档里概率最高的一档。绿字为优于均匀盲猜、橙字为不如盲猜。</p>
+<p class="hint">每玩法只有一个答案，答案就是该玩法概率最高的那一档：胜平负取三个方向里概率最高的一档，比分取整张 9×9 矩阵的最高格，
+总进球取 0—7+ 八档里概率最高的一档，半全场取九档里概率最高的一档。四个答案都来自同一张共识矩阵；
+对了就算中、错了就算错，没有第二选择。log / Brier 衡量整张分布的好坏，绿字为优于均匀盲猜、橙字为不如盲猜。</p>
 <table><colgroup><col style="width:110px"><col style="width:66px"><col style="width:76px">
 <col style="width:66px"><col style="width:74px"><col style="width:78px"><col style="width:74px">
 <col style="width:74px"><col style="width:80px"></colgroup>
-<thead><tr><th>玩法</th><th>已核对</th><th>首选命中</th><th>命中率</th><th>期望命中</th>
+<thead><tr><th>玩法</th><th>已核对</th><th>答案命中</th><th>命中率</th><th>期望命中</th>
 <th>平均 log</th><th>盲猜 log</th><th>Brier</th><th>盲猜 Brier</th></tr></thead>
 <tbody>{''.join(four_rows)}</tbody></table>"""
     return f"""<!DOCTYPE html>
@@ -2892,25 +2879,24 @@ log 与 Brier 衡量整张矩阵，和挑哪一格无关；均匀盲猜基准为
 <title>竞彩比分助手 · 累计校准</title><style>{CSS}</style></head>
 <body><div class="wrap">
 <header><div><h1>累计校准汇总</h1>
-  <div class="sub">逐日核对比分、胜负、总进球与半全场；样本越多，命中率越接近模型给出的期望值</div></div>
+  <div class="sub">逐日核对胜平负、比分、总进球、半全场各一个答案；样本越多，命中率越接近模型给出的期望值</div></div>
   <div class="stamp"><b>{len([d for d in days if not d.get('late')])} 个比赛日</b><br>{now_str()}</div></header>
 <div class="cards">{cards}</div>
 <table><colgroup><col style="width:104px"><col style="width:50px"><col style="width:60px">
-<col style="width:88px"><col style="width:88px"><col style="width:88px"><col style="width:86px"><col style="width:86px"><col style="width:88px">
-<col style="width:86px"><col style="width:78px"><col style="width:84px"><col style="width:140px"><col style="width:76px"></colgroup>
-<thead><tr><th>日期</th><th>场次</th><th>已核对</th><th>胜负命中</th><th>同向比分</th>
-<th>全场最高</th><th>TOP3 命中</th><th>TOP5 命中</th><th>半全场命中</th><th>半全场前三</th><th>半全场 log</th><th>半全场 Brier</th>
-<th>平均 log 概率 / 均匀盲猜</th><th>Brier</th></tr></thead>
-<tbody>{''.join(rows) or '<tr><td colspan="14" style="padding:24px;color:#94a3b8">暂无记录</td></tr>'}</tbody></table>
+<col style="width:88px"><col style="width:88px"><col style="width:88px"><col style="width:88px">
+<col style="width:86px"><col style="width:78px"><col style="width:140px"><col style="width:76px"></colgroup>
+<thead><tr><th>日期</th><th>场次</th><th>已核对</th><th>胜平负</th><th>比分</th>
+<th>总进球</th><th>半全场</th><th>半全场 log</th><th>半全场 Brier</th>
+<th>比分矩阵 log / 均匀盲猜</th><th>1X2 Brier</th></tr></thead>
+<tbody>{''.join(rows) or '<tr><td colspan="11" style="padding:24px;color:#94a3b8">暂无记录</td></tr>'}</tbody></table>
 {four_tbl}
-{model_tbl}
 <footer>
+<b>怎么看：</b>每天每场四个玩法各只有一个答案，页面按“答案＝实际”逐场记中或记错；表里的命中率就是真按这些答案出票的命中率，不存在 Top3、Top5 这种覆盖口径。<br>
+<b>模型：</b>四个答案都来自同一个最优模型——DC 修正矩阵、纯泊松矩阵、市场比分盘、市场总进球盘按历史权重合成的那张共识矩阵；胜平负、比分、总进球、半全场只是从同一张矩阵换算出来的四种读法。逐模型的技术对照只在“走步回测”页保留，日常页面不再并列展示。<br>
 <b>基准值：</b>整张 9×9 比分矩阵均匀盲猜（81 格各 1.23%）的平均 log 为 −4.394、Brier 为 0.9877；表内 log 在 −3.1 左右、Brier 在 0.93—0.95，已经好于盲猜。−2.137 是 1-1 单格（11.8%）的 log 价格，不是整张矩阵的平均 log 基准，两者不能直接对比。胜负 Brier 分数 0.60 上下属于典型水平。<br>
-<b>比分口径：</b>“同向比分”是限定在预测胜负方向内的最高比分；“全场最高”是整张矩阵的最高格，常为 1-1，但单格通常只有 10%—14%。两个命中率不要混着看。<br>
-<b>多模型：</b>“同向命中”按各模型自己的胜负方向取比分；“最高格命中”取整张矩阵最高格。市场比分与总进球两个口径只统计有对应赔率的场次，与 DC/泊松的样本数可能不同；比较 log、Brier 时先看样本数。<br>
-<b>半全场基准：</b>九档均匀猜的平均 log 约 −2.197、Brier 0.889；log 越高（越接近 0）越好，Brier 越低越好。绿字表示优于盲猜，橙字表示还不如盲猜。半全场命中只看第一档；半全场前三看实际结果是否落在概率最高的三档里，更接近“九种组合都在算”的真实用法。<br>
-<b>四玩法基准：</b>胜平负三档盲猜 log −1.099、Brier 0.667；比分 81 格盲猜 log −4.394、Brier 0.9877；总进球八档盲猜 log −2.079、Brier 0.875；半全场九档盲猜 log −2.197、Brier 0.889。比分行的 log / Brier 按整张矩阵计，命中按同向比分计。<br>
-<b>命中率参考：</b>同向比分 7%—12%，全场最高格 10%—14%，TOP3 28%—34%，TOP5 42%—50%，胜负 50%—55%，半全场首选 20%—35%，半全场前三 65%—75%。半全场单格是 9 选 1，天然只有三成左右；191 场里模型≥42% 的高把握档单关命中 55.8%（24/43），≥50% 档 65%（13/20），所以低把握场次不再串关。低于或高于都是正常波动，样本到 200 场以上才有统计意义。覆盖口径的检验见 <a href="比分口径回测.html" style="color:#1f3b63">比分口径回测</a>。<br>
+<b>半全场基准：</b>九档均匀猜的平均 log 约 −2.197、Brier 0.889；log 越高（越接近 0）越好，Brier 越低越好。绿字表示优于盲猜，橙字表示还不如盲猜。<br>
+<b>四玩法基准：</b>胜平负三档盲猜 log −1.099、Brier 0.667；比分 81 格盲猜 log −4.394、Brier 0.9877；总进球八档盲猜 log −2.079、Brier 0.875；半全场九档盲猜 log −2.197、Brier 0.889。比分行的 log / Brier 按整张矩阵计，命中按矩阵最高格计。<br>
+<b>命中率参考：</b>实测口径下胜负约 50%—55%，比分（单格）约 8%—12%，总进球约 20%—25%，半全场约 35%—45%。比分是 81 选 1、半全场是 9 选 1，天然不会高；低于或高于参考区间都是正常波动，样本到 200 场以上才有统计意义。<br>
 <b>声明：</b>只做概率与校准记录，不构成任何投注建议。
 </footer></div></body></html>"""
 
@@ -3471,19 +3457,12 @@ def run_gui(start_day=None, selftest=False, tab=None):
             f1 = ttk.Frame(nb, padding=8)
             nb.add(f1, text=" 当日预测 ")
             self.day_note = ttk.Label(
-                f1, style="Sub.TLabel", wraplength=1120, justify="left",
-                text=("四玩法预测：胜平负=共识胜负首选；比分=同向最高格（单格通常仅 8%—12%，"
-                      "另看“净胜球前二”与“前三覆盖”）；总进球=0—7+首选；半全场=9 档首选。"
-                      "绿底=四玩法全中，橙底=命中三项以上；完整赔率与去水概率见“四玩法赔率”页。"))
+                f1, style="Sub.TLabel", wraplength=1120, justify="left", text=DAY_TAB_NOTE)
             self.day_note.pack(anchor="w", pady=(0, 6))
             self.rc_note = ttk.Label(f1, style="Sub.TLabel", foreground=ACCENT, cursor="hand2")
             self.rc_note.pack(anchor="w", pady=(0, 6))
             self.rc_note.bind("<Button-1>", lambda _e: self.act_recheck_open())
-            cols = [("no", "场次", 64), ("teams", "对阵", 162),
-                    ("kick", "开球", 88), ("wdl", "胜平负", 94),
-                    ("bf", "比分·覆盖", 118), ("mg", "净胜球前二", 112),
-                    ("jq", "总进球", 84), ("hf", "半全场", 94), ("act", "实际", 132),
-                    ("hit", "核对", 118)]
+            cols = DAY_TAB_COLS
             wrap = ttk.Frame(f1)
             wrap.pack(fill="both", expand=True)
             self.tv = ttk.Treeview(wrap, columns=[c[0] for c in cols], show="headings",
@@ -3491,7 +3470,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
             for k, t, w in cols:
                 self.tv.heading(k, text=t)
                 self.tv.column(k, width=w, minwidth=48, stretch=True,
-                               anchor="w" if k in ("teams", "top3", "act") else "center")
+                               anchor="w" if k in ("teams", "act") else "center")
             ys = ttk.Scrollbar(wrap, orient="vertical", command=self.tv.yview)
             xs = ttk.Scrollbar(wrap, orient="horizontal", command=self.tv.xview)
             self.tv.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
@@ -3501,7 +3480,6 @@ def run_gui(start_day=None, selftest=False, tab=None):
             wrap.rowconfigure(0, weight=1)
             wrap.columnconfigure(0, weight=1)
             self.tv.tag_configure("hit", background="#eaf7ee")
-            self.tv.tag_configure("top3", background="#fffaf0")
             self.tv.tag_configure("part", background="#fffaf0")
             self.tv.tag_configure("miss", background="#fdf1f1")
             self.tv.tag_configure("odd", background="#fbfcfe")
@@ -3509,7 +3487,8 @@ def run_gui(start_day=None, selftest=False, tab=None):
             # 半全场
             f4 = ttk.Frame(nb, padding=8)
             nb.add(f4, text=" 半全场 ")
-            self.hf_note = ttk.Label(f4, text="", style="Sub.TLabel")
+            self.hf_note = ttk.Label(f4, text=HF_TAB_NOTE, style="Sub.TLabel",
+                                     wraplength=1120, justify="left")
             self.hf_note.pack(anchor="w", pady=(0, 6))
             hfwrap = ttk.Frame(f4)
             hfwrap.pack(fill="both", expand=True)
@@ -3517,10 +3496,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
             hfwrap.columnconfigure(0, weight=1)
             left4 = ttk.Frame(hfwrap)
             left4.grid(row=0, column=0, sticky="nsew")
-            cols4 = [("no", "场次", 66), ("teams", "对阵", 220), ("kick", "开球", 100),
-                     ("pick", "首选", 78), ("pp", "模型", 56), ("mq", "市场", 56),
-                     ("dv", "差", 44), ("second", "前三（2/3）", 240), ("act", "实际", 60),
-                     ("ok", "核对", 50)]
+            cols4 = HF_TAB_COLS
             self.tv4 = ttk.Treeview(left4, columns=[c[0] for c in cols4], show="headings")
             for k, t, w in cols4:
                 self.tv4.heading(k, text=t)
@@ -3617,12 +3593,12 @@ def run_gui(start_day=None, selftest=False, tab=None):
             self.four_txt.pack(side="left", fill="both", expand=True)
             yt.pack(side="right", fill="y")
 
-            # 四模型
+            # 最优模型（四源合成的单一模型）
             f5 = ttk.Frame(nb, padding=8)
-            nb.add(f5, text=" 四模型 ")
+            nb.add(f5, text=" %s " % BEST_TAB_NAME)
             bar5 = ttk.Frame(f5)
             bar5.pack(fill="x", pady=(0, 6))
-            self.btn_pro = ttk.Button(bar5, text="刷新四模型", style="BarAccent.TButton",
+            self.btn_pro = ttk.Button(bar5, text="刷新最优模型", style="BarAccent.TButton",
                                       command=self.act_pro_update)
             self.btn_pro.pack(side="right", padx=(4, 0))
             ttk.Button(bar5, text="打开日报", style="Bar.TButton",
@@ -3632,19 +3608,15 @@ def run_gui(start_day=None, selftest=False, tab=None):
             self.btn_rank = ttk.Button(bar5, text="比分胜率排序", style="Bar.TButton",
                                        command=self.act_pro_score_rank)
             self.btn_rank.pack(side="right", padx=4)
-            self.md_note = ttk.Label(bar5, text="", style="Sub.TLabel",
+            self.md_note = ttk.Label(bar5, text=BEST_TAB_NOTE, style="Sub.TLabel",
                                      wraplength=720, justify="left")
             self.md_note.pack(side="left", fill="x", expand=True)
-            cols5 = [("no", "场次", 62), ("teams", "对阵", 176),
-                     ("dc", "DC", 68), ("elo", "Elo", 68), ("xg", "xG", 68),
-                     ("ml", "ML", 68), ("ens", "集成", 76),
-                     ("pick", "倾向", 52), ("top", "比分 Top3", 210),
-                     ("act", "实际", 56), ("ok", "核对", 46)]
+            cols5 = BEST_TAB_COLS
             self.tv5 = ttk.Treeview(f5, columns=[c[0] for c in cols5], show="headings")
             for k, t, w in cols5:
                 self.tv5.heading(k, text=t)
                 self.tv5.column(k, width=w, minwidth=40, stretch=(k == "teams"),
-                                anchor="w" if k in ("teams", "top") else "center")
+                                anchor="w" if k in ("teams", "act") else "center")
             y5 = ttk.Scrollbar(f5, orient="vertical", command=self.tv5.yview)
             self.tv5.configure(yscrollcommand=y5.set)
             self.tv5.pack(side="left", fill="both", expand=True)
@@ -3656,10 +3628,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
             # 汇总
             f2 = ttk.Frame(nb, padding=8)
             nb.add(f2, text=" 历史校准 ")
-            cols2 = [("d", "日期", 110), ("n", "场次", 70), ("ok", "已核对", 80),
-                     ("w", "胜负命中", 100), ("s1", "比分命中", 100),
-                     ("s3", "TOP3", 100), ("s5", "TOP5", 100), ("hf", "半全场", 90),
-                     ("lp", "log 概率", 100), ("br", "Brier", 90)]
+            cols2 = HISTORY_COLS
             self.tv2 = ttk.Treeview(f2, columns=[c[0] for c in cols2], show="headings", height=12)
             for k, t, w in cols2:
                 self.tv2.heading(k, text=t)
@@ -4027,82 +3996,17 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 ("场次", str(len(data["matches"])), ""),
                 ("返还率", "%.1f%%" % (ev["rr"] * 100), ""),
                 ("已核对", str(ev["n"]), "场"),
-                ("胜负命中", ("%d/%d" % (ev["hitw"], ev["n"])) if ev["n"] else "—", ""),
-                ("比分命中", str(ev["hit1"]) if ev["n"] else "—",
-                 ("最高格 %d · TOP3 %d" % (ev["hitg"], ev["hit3"])) if ev["n"] else ""),
-                ("比分覆盖 前三/前五",
-                 ("%d · %d/%d" % (ev["hit3"], ev["hit5"], ev["n"])) if ev["n"] else "—",
-                 ("%.0f%% / %.0f%%" % (ev["hit3"] / ev["n"] * 100, ev["hit5"] / ev["n"] * 100))
-                 if ev["n"] else ""),
+                ("胜平负命中", ("%d/%d" % (ev["hitw"], ev["n"])) if ev["n"] else "—", ""),
+                ("比分命中", ("%d/%d" % (ev["hitg"], ev["n"])) if ev["n"] else "—",
+                 ("期望 %.2f 场" % ev["e1"]) if ev["n"] else ""),
                 ("总进球命中", ("%d/%d" % (ev["jqhit"], ev["jqn"])) if ev["jqn"] else "—", ""),
                 ("半全场命中", ("%d/%d" % (hfh, hfn)) if hfn else "—", ""),
             ])
             for i, m in enumerate(data["matches"]):
                 if not m.get("probs"):
                     continue
-                sc = split_score(m.get("score", ""))
-                same = m.get("same_score") or m["pick_score"]
-                same_p = m.get("same_score_p", m["pick_score_p"])
-                mg_txt = "—"
-                if m.get("margin_pair"):
-                    mg_txt = "%s %.0f%%" % (m["margin_pair"], m.get("margin_pair_p", 0) * 100)
-                else:
-                    try:
-                        _, mpv, mtxt = dir_margin_pair(model_matrices(m).get("ens") or {})
-                        mg_txt = "%s %.0f%%" % (mtxt, mpv * 100)
-                    except Exception:
-                        pass
-                cover = m.get("top3_cover")
-                if cover is None:
-                    cover = sum(p for _, p in (m.get("top") or [])[:3])
-                jpick = m.get("jq_pick")
-                jq_p = m.get("jq_pick_p")
-                if jpick is None or jq_p is None:
-                    try:
-                        jm = m.get("jq_model") or jq_dist(model_matrices(m).get("ens") or {})
-                        jpick = max(range(8), key=lambda k: jm[k])
-                        jq_p = jm[jpick]
-                    except Exception:
-                        jpick, jq_p = None, 0.0
-                hf = self._hf_of(m)
-                hpick = m.get("hf_pick")
-                hp = m.get("hf_pick_p")
-                if hf and hpick not in HF_VALUES:
-                    hi = max(range(9), key=lambda k: hf[k])
-                    hpick, hp = HF_VALUES[hi], hf[hi]
-                elif hpick in HF_VALUES and hp is None and hf:
-                    hp = hf[HF_VALUES.index(hpick)]
-                jq_txt = ("%s球 %.0f%%" % (JQ_TXT[jpick], jq_p * 100)
-                          if jpick is not None else "—")
-                hf_txt = ("%s %.0f%%" % (hf_label(hpick), hp * 100)
-                          if hpick in HF_VALUES and hp is not None else "—")
-                act = []
-                if sc:
-                    act.append("%d:%d" % sc)
-                if m.get("jq_result") is not None:
-                    act.append("总%s" % JQ_TXT[m["jq_result"]])
-                if m.get("hf_result") in HF_VALUES:
-                    act.append(hf_label(m["hf_result"]))
-                oks = []
-                if m.get("wdl_result"):
-                    oks.append("胜" + ("✓" if m["wdl_result"] == m["pick"] else "×"))
-                if sc:
-                    oks.append("比" + ("✓" if sc == score_tuple(same) else "×"))
-                if m.get("jq_result") is not None and jpick is not None:
-                    oks.append("总" + ("✓" if m["jq_result"] == jpick else "×"))
-                if m.get("hf_result") in HF_VALUES and hpick in HF_VALUES:
-                    oks.append("半" + ("✓" if m["hf_result"] == hpick else "×"))
-                good = sum(1 for x in oks if x.endswith("✓"))
-                tag = ("hit" if oks and good == len(oks)
-                       else ("part" if good >= 3 else ("odd" if i % 2 else "")))
-                self.tv.insert("", "end", values=(
-                    m["no"], "%s vs %s" % (m["home"], m["away"]),
-                    (m.get("kickoff", "") or "")[5:16],
-                    "%s %.0f%%" % (m["pick"], max(m["probs"]) * 100),
-                    "%s %.0f%% · %.0f%%" % (same, same_p * 100, cover * 100), mg_txt,
-                    jq_txt, hf_txt,
-                    " · ".join(act) or "—",
-                    " ".join(oks) or "待赛"), tags=(tag,))
+                self.tv.insert("", "end", values=day_row_values(m),
+                               tags=(day_row_tag(m, i),))
             self._hf(data)
             self._models(data)
             self._four(data)
@@ -4129,17 +4033,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
             days = sorted(load_all(), key=lambda d: d["date"], reverse=True)
             days = [d for d in days if not d.get("late")]
             for d in days[:60]:
-                ev = evaluate(d)
-                n = ev["n"] or 1
-                hfn, hfh = hf_tally(d)
-                self.tv2.insert("", "end", values=(
-                    d["date"], len(d["matches"]), ev["n"],
-                    "%d (%.0f%%)" % (ev["hitw"], ev["hitw"] / n * 100),
-                    "%d (%.0f%%)" % (ev["hit1"], ev["hit1"] / n * 100),
-                    "%d (%.0f%%)" % (ev["hit3"], ev["hit3"] / n * 100),
-                    "%d (%.0f%%)" % (ev["hit5"], ev["hit5"] / n * 100),
-                    ("%d/%d (%.0f%%)" % (hfh, hfn, hfh / hfn * 100)) if hfn else "—",
-                    "%.3f" % (ev["logp"] / n), "%.3f" % (ev["brier"] / n)))
+                self.tv2.insert("", "end", values=history_row_values(d))
 
         # ---- 模拟投注
         SIMBANK = BASE / "模拟投注" / "simbank.py"
@@ -4535,20 +4429,15 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 self._rec_cell(plays, 0, "胜平负", r.get("x2", "—"),
                                "%.1f%%" % (r.get("x2_p", 0) * 100), (x2l, x2t),
                                self._odd_s(r.get("x2_odds")))
-                note = ""
-                if r.get("score2"):
-                    note = "备选 %s %.1f%%" % (r["score2"], r.get("score2_p", 0) * 100)
-                    if self._odd_s(r.get("score2_odds")):
-                        note += " · 赔率 " + self._odd_s(r.get("score2_odds"))
                 self._rec_cell(plays, 1, "比分", r.get("score", "—"),
                                "%.1f%%" % (r.get("score_p", 0) * 100), ("low", "参考"),
-                               self._odd_s(r.get("score_odds")), note)
+                               self._odd_s(r.get("score_odds")))
                 g = r.get("goals") or {}
                 if g:
-                    gl, gt = self._rec_level(g.get("cov", 0), 0.55, 0.45)
-                    go = " / ".join("%.2f" % v for _, v in (r.get("goals_odds") or []) if v)
-                    self._rec_cell(plays, 2, "总进球", "%d–%d 球" % (g["lo"], g["hi"]),
-                                   "区间 %.1f%%" % (g["cov"] * 100), (gl, gt), go)
+                    gl, gt = self._rec_level(g.get("p", 0), 0.26, 0.20)
+                    self._rec_cell(plays, 2, "总进球", "%d 球" % g["best"],
+                                   "%.1f%%" % (g.get("p", 0) * 100), (gl, gt),
+                                   self._odd_s(r.get("goals_odd")))
                 else:
                     self._rec_cell(plays, 2, "总进球", "—", "无数据", ("low", ""))
                 hf = r.get("hf") or {}
@@ -4758,7 +4647,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
             if not pro_snapshot(day):
                 if not auto:
                     messagebox.showinfo("今日推荐",
-                                        "这一天还没有四模型快照。\n先点“刷新四模型”生成。")
+                                        "这一天还没有最优模型快照。\n先点“刷新最优模型”生成。")
                 return
 
             def job():
@@ -4787,64 +4676,32 @@ def run_gui(start_day=None, selftest=False, tab=None):
                                     "这一天还没有全解析文档。\n"
                                     "先点“刷新推荐”，或等定时任务生成。")
 
-        # ---- 四模型
+        # ---- 最优模型
         def _models(self, data):
             self.tv5.delete(*self.tv5.get_children())
             day = self.current_day()
             snap = pro_snapshot(day)
             if not snap:
-                self.md_note.configure(
-                    text=("这一天还没有四模型快照。点“刷新四模型”或“一键更新”生成。\n"
-                          "四模型 = Dixon-Coles + Elo + xG + 机器学习，集成权重按最近 220 场样本外 "
-                          "LogLoss 自动优化。"))
+                self.md_note.configure(text=(
+                    "这一天还没有最优模型快照。点“刷新最优模型”或“一键更新”生成。\n" + BEST_TAB_NOTE))
                 return
             res = snap.get("result") or {}
             rows = sorted(res.get("matches") or [], key=lambda m: m.get("kickoff", ""))
             old = {m.get("no"): m for m in (data or {}).get("matches", [])}
             for i, m in enumerate(rows):
-                models = m.get("models") or {}
-                vals = []
-                for k in ("dc", "elo", "xg", "ml"):
-                    o = models.get(k) or {}
-                    if o.get("available") and o.get("probs"):
-                        vals.append("%s %.0f%%" % (o.get("pick", ""), max(o["probs"]) * 100))
-                    else:
-                        vals.append("弃权")
-                ens = models.get("ens") or {}
-                ensv = ("%s %.0f%%" % (ens.get("pick", ""), max(ens["probs"]) * 100)
-                        if ens.get("available") else "—")
-                top = " ".join("%s %.0f%%" % (s, p * 100)
-                               for s, p in (m.get("score_top", {}).get("ens") or [])[:3])
                 om = old.get(m.get("no")) or {}
-                sc = split_score(om.get("score", ""))
-                act = "%d-%d" % sc if sc else ""
-                ok, tag = "", ("odd" if i % 2 else "")
-                if act and ens.get("available"):
-                    actual = ("主胜" if sc[0] > sc[1]
-                              else ("平局" if sc[0] == sc[1] else "客胜"))
-                    good = ens.get("pick") == actual
-                    ok = "中" if good else "未中"
-                    tag = "hit" if good else "miss"
-                self.tv5.insert("", "end", values=(
-                    m.get("no", ""), "%s vs %s" % (m.get("home", ""), m.get("away", "")),
-                    vals[0], vals[1], vals[2], vals[3], ensv,
-                    ens.get("pick", "—"), top or "—", act or "—", ok), tags=(tag,))
-            name = {"dc": "DC", "elo": "Elo", "xg": "xG", "ml": "ML"}
-            prior = res.get("prior") or {}
-            weight = " / ".join("%s %.0f%%" % (name.get(k, k), v * 100)
-                                for k, v in prior.items() if v >= 0.001)
-            note = ("四模型 · 生成 %s · 截断 %s\n权重 %s"
-                    % (res.get("generated_at", "—"), res.get("cutoff", "—"), weight or "—"))
+                r = best_answer_row(m, om)
+                self.tv5.insert("", "end", values=best_row_values(r, om),
+                                tags=(best_row_tag(r, om, i),))
+            note = ("最优模型 · 生成 %s · 数据截断 %s · 当天 %d 场\n%s"
+                    % (res.get("generated_at", "—"), res.get("cutoff", "—"), len(rows),
+                       BEST_TAB_NOTE))
             bt = (snap.get("backtest") or {}).get("models") or {}
             if bt.get("ens"):
                 e = bt["ens"]
-                note += ("\n样本外 %d 场：集成 LogLoss %.4f · 1X2 %.1f%% · 比分 Top1/Top3/Top5 = "
-                         "%.1f%%/%.1f%%/%.1f%%；DC 为赔率锚定基线"
-                         % (e.get("n", 0), e.get("logloss", 0), e.get("acc", 0) * 100,
-                            e.get("score_top1", 0) * 100, e.get("score_top3", 0) * 100,
-                            e.get("score_top5", 0) * 100))
-            note += ("\nDC 由竞彩赔率反解，与市场同源；xG 只覆盖 9 大联赛，亚冠等会弃权。"
-                     "“弃权”表示该模型没有足够样本，不参与集成。")
+                note += ("\n样本外 %d 场：胜平负命中 %.1f%% · 比分单格命中 %.1f%%"
+                         % (e.get("n", 0), e.get("acc", 0) * 100,
+                            e.get("score_top1", 0) * 100))
             self.md_note.configure(text=note)
 
         # ---- 半全场
@@ -4893,34 +4750,32 @@ def run_gui(start_day=None, selftest=False, tab=None):
             bq = self._bq_of(m)
             order = sorted(range(9), key=lambda k: -hf[k])
             hi = order[0]
-            line = "① %s %.1f%% · ② %s %.1f%% · ③ %s %.1f%%" % (
-                hf_label(HF_VALUES[order[0]]), hf[order[0]] * 100,
-                hf_label(HF_VALUES[order[1]]), hf[order[1]] * 100,
-                hf_label(HF_VALUES[order[2]]), hf[order[2]] * 100)
+            txt, p, _ok = play_answers(m, hf=hf)["半全场"]
+            line = "答案 %s %.1f%%" % (txt, (p or 0) * 100)
             if bq:
-                line += "\n第一档 vs 市场 %.1f%% · 差 %+.1f 点" % (
+                line += "\n同档市场 %.1f%% · 差 %+.1f 点" % (
                     bq[hi] * 100, (hf[hi] - bq[hi]) * 100)
             else:
                 line += "\n无半全场赔率"
             act = m.get("hf_result")
             if act:
-                pick = HF_VALUES[hi]
-                line += "\n实际 %s%s" % (
-                    hf_label(act), "（命中）" if act == pick else
-                    ("（前三）" if act in [HF_VALUES[k] for k in order[:3]] else "（未中）"))
+                line += "\n实际 %s（%s）" % (
+                    hf_label(act), "命中" if act == HF_VALUES[hi] else "未中")
             self.hf_sub.configure(text=line)
             for r in range(3):
                 for c in range(3):
                     idx = r * 3 + c
                     p = hf[idx]
                     bg, fg = self._hf_color(p)
+                    mark = ""
                     if idx == hi:
                         bg, fg = "#1f3b63", "#ffffff"
+                        mark = "答 "
                     if act and act == HF_VALUES[idx]:
                         bg, fg = "#d9f2e3", "#166534"
-                    rk = "①②③"[order.index(idx)] if idx in order[:3] else ""
+                        mark = "实 "
                     self.hf_cells[r][c].configure(
-                        text="%s%.1f%%" % (rk, p * 100), bg=bg, fg=fg)
+                        text="%s%.1f%%" % (mark, p * 100), bg=bg, fg=fg)
 
         def _hf(self, data):
             self.tv4.delete(*self.tv4.get_children())
@@ -4928,51 +4783,33 @@ def run_gui(start_day=None, selftest=False, tab=None):
             rows = [m for m in (data or {}).get("matches", []) if m.get("probs")]
             rows.sort(key=lambda m: m.get("kickoff", ""))
             exp = 0.0
-            n_mkt = done = hit = t3hit = 0
+            n_mkt = done = hit = 0
             first = None
             for i, m in enumerate(rows):
                 hf = self._hf_of(m)
                 if not hf:
                     continue
-                order = sorted(range(9), key=lambda k: -hf[k])
-                hi = order[0]
-                top = hf[hi]
-                exp += top
-                second = (hf[order[1]], order[1])
-                third = (hf[order[2]], order[2])
                 bq = self._bq_of(m)
                 if bq:
                     n_mkt += 1
-                dv = "%+.1f" % ((top - bq[hi]) * 100) if bq else "—"
-                act = m.get("hf_result")
-                ok = ""
+                _txt, p, ok = play_answers(m, hf=hf)["半全场"]
+                exp += p or 0.0
                 tag = "odd" if i % 2 else ""
-                if act:
+                if ok is not None:
                     done += 1
-                    good = act == HF_VALUES[hi]
-                    hit += good
-                    t3hit += act in [HF_VALUES[k] for k in order[:3]]
-                    ok = "中" if good else "未中"
-                    tag = "hit" if good else "miss"
-                iid = self.tv4.insert("", "end", values=(
-                    m["no"], "%s vs %s" % (m["home"], m["away"]),
-                    (m.get("kickoff", "") or "")[5:16],
-                    hf_label(HF_VALUES[hi]), "%.1f%%" % (top * 100),
-                    ("%.1f%%" % (bq[hi] * 100)) if bq else "—", dv,
-                    "② %s %.1f%% · ③ %s %.1f%%" % (
-                        hf_label(HF_VALUES[second[1]]), second[0] * 100,
-                        hf_label(HF_VALUES[third[1]]), third[0] * 100),
-                    hf_label(act), ok), tags=(tag,))
+                    hit += 1 if ok else 0
+                    tag = "hit" if ok else "miss"
+                iid = self.tv4.insert("", "end", values=hf_row_values(m, bq, hf=hf),
+                                      tags=(tag,))
                 self.hf_map[iid] = m
                 if first is None:
                     first = iid
             if rows:
-                t3txt = ("%d（%.0f%%）" % (t3hit, t3hit / done * 100)) if done else "待核对"
                 self.hf_note.configure(
-                    text="%d 场 · 有半全场赔率 %d 场 · 首选合计期望 %.1f 场 · 已核对 %d 场、首选命中 %d、前三覆盖 %s"
-                    % (len(rows), n_mkt, exp, done, hit, t3txt))
+                    text=("%d 场 · 有半全场赔率 %d 场 · 答案合计期望 %.1f 场 · 已核对 %d 场、命中 %d\n"
+                          % (len(rows), n_mkt, exp, done, hit)) + HF_TAB_NOTE)
             else:
-                self.hf_note.configure(text="当天还没有记录")
+                self.hf_note.configure(text="当天还没有记录\n" + HF_TAB_NOTE)
             if first:
                 self.tv4.selection_set(first)
                 self.tv4.focus(first)
@@ -5030,23 +4867,21 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 low = min(keys, key=lambda k: bfo[k])
                 parts = ["%s %s（模 %.0f%%）" % (k, fmt_odds(bfo[k]), mp.get(k, 0) * 100)
                          for k in keys]
-                same = m.get("same_score") or m["pick_score"]
-                same_p = m.get("same_score_p", m["pick_score_p"])
-                tail = ("模型同向 %s %.1f%% · 市场最低 %s %s"
-                        % (same, same_p * 100, low, fmt_odds(bfo[low])))
+                ans, _ap, _aok = play_answers(m)["比分"]
+                tail = ("模型答案 %s %.1f%% · 市场最低 %s %s"
+                        % (ans, (m.get("pick_score_p") or 0) * 100,
+                           low, fmt_odds(bfo[low])))
                 if sc:
                     ba = "%d:%d" % sc
-                    same_sc = score_tuple(same)
                     tail += " · 实际 %s → 模型%s · 市场%s" % (
                         ba,
-                        "中" if sc == same_sc else
-                        ("TOP3中" if ba in [x[0] for x in m["top"][:3]] else "未中"),
+                        "中" if "%d-%d" % sc == ans else "未中",
                         "中" if bf_key_of(ba, keys) == low else "未中")
                 lines.append("比分（31 档）：" + "；".join(parts) + "。")
                 lines.append(tail)
                 lines.append("")
 
-            md, mi, mp, m2 = m.get("margin"), None, None, None
+            md, mi, mp = m.get("margin"), None, None
             if not md or len(md) != 7:
                 try:
                     md = margin_dist(model_matrices(m).get("ens") or {})
@@ -5055,21 +4890,14 @@ def run_gui(start_day=None, selftest=False, tab=None):
             if md and len(md) == 7:
                 mi = m.get("margin_pick")
                 mp = m.get("margin_pick_p")
-                m2 = m.get("margin_top2_cover")
-                if mi is None or mp is None or m2 is None:
+                if mi is None or mp is None:
                     try:
-                        mi, mp, m2 = dir_margin_pick(model_matrices(m).get("ens") or {})
+                        mi, mp, _m2 = dir_margin_pick(model_matrices(m).get("ens") or {})
                     except Exception:
-                        mi, mp, m2 = None, None, None
-            mtxt, mcover = m.get("margin_pair"), m.get("margin_pair_p")
-            if not mtxt or mcover is None:
-                try:
-                    _, mcover, mtxt = dir_margin_pair(model_matrices(m).get("ens") or {})
-                except Exception:
-                    mtxt, mcover = "", m2
+                        mi, mp = None, None
             if md and len(md) == 7 and mi is not None:
-                tail = "按胜负方向 %s：首选 %s %.1f%% · 前二 %s %.1f%%" % (
-                    m.get("pick", ""), MARGIN_TXT[mi], mp * 100, mtxt, mcover * 100)
+                tail = "按胜负方向 %s：答案 %s %.1f%%" % (
+                    m.get("pick", ""), MARGIN_TXT[mi], mp * 100)
                 if sc:
                     ai = margin_index(sc[0], sc[1])
                     tail += " · 实际 %s → %s" % (
@@ -5077,15 +4905,6 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 lines.append("净胜球（7 档）：" + "；".join(
                     "%s %.1f%%" % (MARGIN_TXT[k], md[k] * 100) for k in range(7)) + "。")
                 lines.append(tail)
-                top = m.get("top") or []
-                if top:
-                    c1 = top[0][1]
-                    c2 = c1 + (top[1][1] if len(top) > 1 else 0)
-                    c3 = c2 + (top[2][1] if len(top) > 2 else 0)
-                    lines.append("比分覆盖：单选 %.1f%% · 前二 %.1f%% · 前三 %.1f%%。"
-                                 "单格超过 20%% 的场次很少，比分玩法建议同时看前三覆盖；"
-                                 "净胜球档通常 30%% 以上，方向比单格稳。"
-                                 % (c1 * 100, c2 * 100, c3 * 100))
                 lines.append("")
 
             jqo = m.get("jq_odds") or {}
@@ -5132,19 +4951,17 @@ def run_gui(start_day=None, selftest=False, tab=None):
                     o = bqo[i] if bqo and bqo[i] else None
                     parts.append("%s %.1f%%%s" % (
                         hf_label(c), hf[i] * 100, (" · 赔 %s" % fmt_odds(o)) if o else ""))
-                order = sorted(range(9), key=lambda i: -hf[i])
-                tail = ("模型前三 ①%s %.1f%% · ②%s %.1f%% · ③%s %.1f%%"
-                        % (hf_label(HF_VALUES[order[0]]), hf[order[0]] * 100,
-                           hf_label(HF_VALUES[order[1]]), hf[order[1]] * 100,
-                           hf_label(HF_VALUES[order[2]]), hf[order[2]] * 100))
+                raw = m.get("hf_pick") if m.get("hf_pick") in HF_VALUES else \
+                    HF_VALUES[max(range(9), key=lambda i: hf[i])]
+                hi = HF_VALUES.index(raw)
+                tail = "模型答案 %s %.1f%%" % (hf_label(raw), hf[hi] * 100)
                 mi = max(range(9), key=lambda i: bq[i]) if bq else None
                 if mi is not None and bqo:
                     tail += " · 市场最低 %s %s" % (hf_label(HF_VALUES[mi]), fmt_odds(bqo[mi]))
                 if hres in HF_VALUES:
                     tail += " · 实际 %s → 模型%s · 市场%s" % (
                         hf_label(hres),
-                        "中" if hres == HF_VALUES[order[0]] else
-                        ("前三" if hres in [HF_VALUES[k] for k in order[:3]] else "未中"),
+                        "中" if hres == HF_VALUES[hi] else "未中",
                         "中" if mi is not None and hres == HF_VALUES[mi] else "未中")
                 lines.append("半全场（9 档）：" + "；".join(parts) + "。")
                 lines.append(tail)
@@ -5173,13 +4990,13 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 else:
                     wdl = "—"
                 bfo = m.get("bf_odds") or {}
-                same = m.get("same_score") or m["pick_score"]
-                same_p = m.get("same_score_p", m["pick_score_p"])
-                bs = same.replace("-", ":")
+                ans_score = m.get("pick_score") or "—"
+                ans_p = m.get("pick_score_p") or 0.0
+                bs = ans_score.replace("-", ":")
                 if bfo:
                     n_bf += 1
-                bf = ("%s %.0f%% 赔%s" % (same, same_p * 100, fmt_odds(bfo[bs]))
-                      if bs in bfo else "%s %.0f%%" % (same, same_p * 100))
+                bf = ("%s %.0f%% 赔%s" % (ans_score, ans_p * 100, fmt_odds(bfo[bs]))
+                      if bs in bfo else "%s %.0f%%" % (ans_score, ans_p * 100))
                 jqo = m.get("jq_odds") or {}
                 jpick = m.get("jq_pick")
                 if jqo:
@@ -5213,7 +5030,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 if m.get("wdl_result"):
                     oks.append("胜" + ("✓" if m["wdl_result"] == W[pi] else "×"))
                 if sc:
-                    oks.append("比" + ("✓" if sc == score_tuple(same) else "×"))
+                    oks.append("比" + ("✓" if "%d-%d" % sc == ans_score else "×"))
                 if m.get("jq_result") is not None:
                     oks.append("总" + ("✓" if m["jq_result"] == m.get("jq_pick") else "×"))
                 if m.get("hf_result") in HF_VALUES:
@@ -5261,13 +5078,13 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 data = load_day(day)
                 ev = evaluate(data)
                 total = len(data["matches"])
-                tail = ("核对 %d 场 · 胜负 %d · 比分 %d" % (ev["n"], ev["hitw"], ev["hit1"])
+                tail = ("核对 %d 场 · 胜负 %d · 比分 %d" % (ev["n"], ev["hitw"], ev["hitg"])
                         if ev["n"] else "暂无赛果")
                 try:
                     pro_daily(day, report=True, backtest=False)
-                    log("四模型日报已刷新")
+                    log("最优模型日报已刷新")
                 except Exception as e:
-                    log("四模型刷新失败：%s" % e)
+                    log("最优模型刷新失败：%s" % e)
                 msg = "完成 %d 场 · %s" % (total, tail)
                 log("完成 %d 场（新增 %d）· %s" % (total, total - before, tail))
                 return msg
@@ -5283,28 +5100,28 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 pro_daily(day, report=True, backtest=False)
                 snap = pro_snapshot(day) or {}
                 rows = len((snap.get("result") or {}).get("matches") or [])
-                return "四模型 %d 场" % rows
-            self.run_bg(job, btn=self.btn_pro, busy="四模型计算中…")
+                return "最优模型 %d 场" % rows
+            self.run_bg(job, btn=self.btn_pro, busy="最优模型计算中…")
 
         def act_pro_open(self):
             p = pro_report_of(self.current_day())
             if p:
                 open_path(p)
             else:
-                messagebox.showinfo("四模型", "这一天还没有四模型日报。\n先点“刷新四模型”生成。")
+                messagebox.showinfo("最优模型", "这一天还没有最优模型日报。\n先点“刷新最优模型”生成。")
 
         def act_pro_backtest_open(self):
             p = pro_backtest_report()
             if p:
                 open_path(p)
             else:
-                messagebox.showinfo("四模型回测", "还没有回测页。\n周日的自动任务会生成，或运行 --pro-backtest。")
+                messagebox.showinfo("最优模型回测", "还没有回测页。\n周日的自动任务会生成，或运行 --pro-backtest。")
 
         def act_pro_score_rank(self):
             day = self.current_day()
             if not pro_snapshot(day):
                 messagebox.showinfo("比分胜率排序",
-                                    "这一天还没有四模型快照。\n先点“刷新四模型”生成。")
+                                    "这一天还没有最优模型快照。\n先点“刷新最优模型”生成。")
                 return
 
             def job():
@@ -5939,8 +5756,8 @@ def render_backtest(rows, S, grid, out_path, split_day, cur=None, rho_rec=None):
 <thead><tr><th>口径</th><th>命中/场次</th><th>命中率(95%区间)</th><th>期望概率</th><th>虚拟回报</th><th>与现口径不一致场数 b/c · p 值</th></tr></thead>
 <tbody>{''.join(srows)}</tbody></table>
 
-<div class="h2">二、覆盖口径：多买几格能换来什么</div>
-<div class="hint">成本按注数线性增加，“注/中”是平均每命中一场需要投入的注数；覆盖率上升不代表单注更值。“期望”是覆盖格子概率之和的平均，可与命中率对照看校准。</div>
+<div class="h2">二、覆盖口径对照（已弃用——为什么最终只给单选答案）</div>
+<div class="hint">这一节只作留档证据：覆盖率上去了，但成本按注数线性增加，“注/中”是平均每命中一场要投入的注数，单注回报并没有变好，所以正式页面不再提供 Top3/Top5 之类的候选列表，每玩法只有一个答案。</div>
 <table><colgroup><col style="width:20%"><col style="width:11%"><col style="width:15%"><col style="width:11%"><col style="width:11%"><col style="width:15%"><col style="width:17%"></colgroup>
 <thead><tr><th>口径</th><th>命中/场次</th><th>命中率(95%区间)</th><th>期望</th><th>成本</th><th>注/中</th><th>虚拟回报</th></tr></thead>
 <tbody>{''.join(crows)}</tbody></table>
@@ -5986,7 +5803,7 @@ def write_backtest_csv(rows, path):
         w.writerow(["日期", "场次", "赛事", "主队", "客队", "开赛", "赛果", "样本类型",
                     "现口径比分", "现口径概率", "方向", "命中",
                     "模型全场最高", "市场同向", "市场第一档概率", "融合比分", "融合概率",
-                    "TOP3", "TOP5", "首选赔率"])
+                    "首选赔率"])
         for r in rows:
             m = r["m"]
             p, pr, dirn = r["picks"]["ens_dir"]
@@ -5999,7 +5816,6 @@ def write_backtest_csv(rows, path):
                         "中" if bucket_score(p) == r["act"] else "未中",
                         global_pick(r["ens"])[0], mk[0], "%.4f" % mk[1] if mk[1] else "",
                         fu[0], "%.4f" % fu[1] if fu[1] else "",
-                        " ".join(r["cov"]["TOP3"]), " ".join(r["cov"]["TOP5"]),
                         r["odds"].get(bucket_score(p), "")])
 
 
@@ -6018,12 +5834,10 @@ def run_backtest(split_frac=0.6, open_after=False):
     render_backtest(rows, S, grid, out, split_day, cur, rho_rec)
     csv_path = DATA_DIR / "比分口径回测明细.csv"
     write_backtest_csv(rows, csv_path)
-    cov = {c["name"]: c for c in S["cov"]}
+    single = {s["key"]: s for s in S["single"]}
     BT_FILE.write_text(json.dumps({
         "at": now_str(), "n": S["n"], "days": S["days"],
-        "top1_rate": cov["TOP1"]["rate"], "top3_rate": cov["TOP3"]["rate"],
-        "top5_rate": cov["TOP5"]["rate"], "top10_rate": cov["TOP10"]["rate"],
-        "top3_cost": cov["TOP3"]["cost_per_hit"], "top5_cost": cov["TOP5"]["cost_per_hit"],
+        "score_answer_rate": (single["ens_all"]["rate"] if "ens_all" in single else None),
         "single": {s["key"]: {"hit": s["hit"], "n": s["n"], "rate": s["rate"],
                               "exp": s["exp"], "p": (s["mcr"][2] if s["mcr"] else None)}
                    for s in S["single"]},
@@ -6124,11 +5938,11 @@ def main(argv):
         elif cmd == "--pro-daily":
             day = args[1] if len(args) > 1 and not args[1].startswith("-") else today_str()
             pro_daily(day, report=True, backtest="--no-backtest" not in args)
-            log("四模型日报：%s" % (pro_report_of(day) or PRO_REPORT_DIR / "index.html"))
+            log("最优模型日报：%s" % (pro_report_of(day) or PRO_REPORT_DIR / "index.html"))
         elif cmd == "--pro-backtest":
             pro_run("backtest")
             p = pro_backtest_report()
-            log("四模型回测页：%s" % p if p else "四模型回测完成")
+            log("最优模型回测页：%s" % p if p else "最优模型回测完成")
             if p and "--open" in args:
                 open_path(p)
         elif cmd == "--pro-report":

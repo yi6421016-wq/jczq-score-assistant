@@ -16,3 +16,5 @@ __pycache__/
 竞彩比分助手/彩票模拟/runtime/*/启动模拟器.command
 竞彩比分助手/彩票模拟/runtime/*/output/report.html
 竞彩比分助手/彩票模拟/runtime/*/output/recommendations.csv
+竞彩比分助手/报告/备份_旧口径历史页/
+竞彩比分助手/新版/报告/备份_四模型旧页/

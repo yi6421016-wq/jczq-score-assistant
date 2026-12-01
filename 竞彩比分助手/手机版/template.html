@@ -145,12 +145,7 @@
   @keyframes fade{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
   .dsec{margin-bottom:12px}
   .dsec h4{margin:0 0 6px;font-size:11.5px;color:var(--sub);font-weight:700;letter-spacing:.3px}
-  .srow{display:flex;align-items:center;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}
-  .srow .sc{width:38px;font-size:12.5px;font-weight:700}
-  .srow .bar{flex:1;height:6px;background:#F0F2F4;border-radius:4px;overflow:hidden}
-  .srow .bar i{display:block;height:100%;background:linear-gradient(90deg,#8ED3B8,#0E8A63);border-radius:4px}
-  .srow .pp{width:46px;text-align:right;font-size:11.5px;color:var(--sub)}
-  .srow .od{width:44px;text-align:right;font-size:11.5px;color:var(--dim)}
+  .ansline{font-size:12px;color:#4B5563;line-height:1.6;background:#F4F7F5;border-radius:8px;padding:8px 10px}
   .jqgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}
   .jq{background:#F7F8FA;border-radius:8px;padding:5px 2px;text-align:center;border:1px solid transparent}
   .jq b{display:block;font-size:12px}
@@ -266,7 +261,7 @@
   .rrow .rplay span{display:block;font-size:9.5px;color:var(--dim)}
   .rrow .rpl{width:74px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
   .rrow .rpl.pos{color:var(--pos)} .rrow .rpl.neg{color:var(--neg)}
-  .btgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+  .btgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px}
   .bt{background:#F7F8FA;border-radius:9px;padding:7px 3px;text-align:center}
   .bt b{display:block;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
   .bt span{display:block;font-size:9px;color:var(--dim);margin-top:1px}
@@ -418,9 +413,9 @@ const hfLabel = code => { const i = hfIdx(code); return i < 0 ? (code || "—") 
 const hfHint = m => {
   const p = (m.hf_pick_p || 0) * 100;
   const pick = hfLabel(m.hf_pick);
-  if ((m.hf_level || "low") === "high") return `首选 ${pick} ${p.toFixed(0)}% · 高把握档，按单关；单格历史约 55%—75%`;
-  if ((m.hf_level || "low") === "mid") return `首选 ${pick} ${p.toFixed(0)}% · 一般把握（38%—45%），只作参考，不串关`;
-  return `首选 ${pick} ${p.toFixed(0)}% · 观望（不足 38%），9 选 1 单格通常只有两成，别串关`;
+  if ((m.hf_level || "low") === "high") return `答案 ${pick} ${p.toFixed(0)}% · 高把握档，按单关；单格历史约 55%—75%`;
+  if ((m.hf_level || "low") === "mid") return `答案 ${pick} ${p.toFixed(0)}% · 一般把握（38%—45%），只作参考，不串关`;
+  return `答案 ${pick} ${p.toFixed(0)}% · 观望（不足 38%），9 选 1 单格通常只有两成，别串关`;
 };
 const badge = s => s === "中" ? '<span class="badge win">中</span>' :
                      s === "未中" ? '<span class="badge lose">未中</span>' :
@@ -455,12 +450,12 @@ function matchCard(m, day, idx){
   const settled = !!m.score;
   const key = day + "|" + (m.no || idx);
   const open = expanded.has(key);
-  const bfOdds = m.same_score_odds;
+  const bfOdds = m.score_pick_odds;
   const chips = [
-    ["胜平负", m.pick, pickP(m), pickOdds(m), settled ? m.wdl_result === m.pick : null],
-    ["比分", m.same_score, m.same_score_p, bfOdds, settled ? String(m.same_score||"").replace("-", ":") === m.score : null],
-    ["总进球", jqLabel(m.jq_pick), m.jq_pick_p, m.jq_odds ? m.jq_odds[String(m.jq_pick)] : null, settled ? String(m.jq_pick) === String(m.jq_result) : null],
-    ["半全场", hfLabel(m.hf_pick), m.hf_pick_p, (m.bq_odds && hfIdx(m.hf_pick) >= 0) ? m.bq_odds[hfIdx(m.hf_pick)] : null, settled ? m.hf_pick === m.hf_result : null]
+    ["胜平负", m.pick, pickP(m), m.pick_odds, settled ? m.wdl_result === m.pick : null],
+    ["比分", m.score_pick, m.score_pick_p, bfOdds, settled ? String(m.score_pick||"").replace("-", ":") === m.score : null],
+    ["总进球", jqLabel(m.jq_pick), m.jq_pick_p, m.jq_pick_odds, settled ? String(m.jq_pick) === String(m.jq_result) : null],
+    ["半全场", hfLabel(m.hf_pick), m.hf_pick_p, m.hf_pick_odds, settled ? m.hf_pick === m.hf_result : null]
   ];
   const chipsHtml = chips.map(([k, v, p, o, ok]) => {
     const lv = k === "半全场" ? (m.hf_level || "low") : "";
@@ -474,14 +469,6 @@ function matchCard(m, day, idx){
 
   let detail = "";
   if (open){
-    const top = (m.top || []).slice(0, 6);
-    const maxP = Math.max(...top.map(t => t[1] || 0), 0.0001);
-    const scoreRows = top.map(([sc, p, o]) => `
-      <div class="srow"><span class="sc">${esc(sc)}</span>
-        <div class="bar"><i style="width:${Math.max(2, (p / maxP) * 100).toFixed(1)}%"></i></div>
-        <span class="pp">${pct(p)}</span><span class="od">${o ? "@" + Number(o).toFixed(2) : ""}</span>
-      </div>`).join("");
-
     const jq = (m.jq_probs || []).map((p, i) => `
       <div class="jq ${i === m.jq_pick ? "on" : ""}"><b>${i===7?"7+":i}</b>
         <span>${pct(p, 0)}</span><em>${m.jq_odds && m.jq_odds[String(i)] ? "@" + Number(m.jq_odds[String(i)]).toFixed(1) : ""}</em>
@@ -503,7 +490,9 @@ function matchCard(m, day, idx){
     </div>` : "";
 
     detail = `<div class="detail">
-      <div class="dsec"><h4>比分概率 Top 6</h4>${scoreRows}</div>
+      <div class="dsec"><h4>每个玩法只有一个答案</h4>
+        <div class="ansline">比分答案就是概率矩阵里最高的一格，不列第二第三选择；下方的总进球与半全场是全部档位的分布，仅供理解模型。</div>
+      </div>
       <div class="dsec"><h4>总进球概率（括号内为赔率）</h4><div class="jqgrid">${jq}</div></div>
       <div class="dsec"><h4>半全场概率（半场/全场）</h4>
         <div class="hfhint ${m.hf_level || "low"}">${hfHint(m)}</div>
@@ -537,13 +526,13 @@ function viewToday(){
   return `
     <div class="databar">
       <div class="n"><b>${ms.length}</b><span>场</span><em>${esc((d.sealed || "").slice(11,16))} 封存</em></div>
-      <div class="hint">${isToday ? "今日推荐" : shortDay(d.day) + " " + week(d.day)}<br>四玩法各取最优</div>
+      <div class="hint">${isToday ? "今日推荐" : shortDay(d.day) + " " + week(d.day)}<br>每玩法只有一个答案</div>
     </div>
     ${dayScroller()}
     <div class="section-title"><h2>${isToday ? "今日推荐" : "当日推荐"}</h2><span>点卡片看模型细节</span></div>
     ${ms.map((m, i) => matchCard(m, d.day, i)).join("")}
     <div class="note">
-      <b>口径：</b>胜平负取融合模型首选；比分只取与胜负方向一致的首选比分；总进球取分布众数；半全场取模型首选，≥45% 标“高把握”按单关，38%—45% 只参考，低于 38% 观望不串关。
+      <b>口径：</b>每玩法只有一个答案——胜平负取融合模型首选；比分取概率矩阵里最高的一格；总进球取分布众数；半全场取九档里最高的一项，≥45% 标“高把握”按单关，38%—45% 只参考，低于 38% 观望不串关。
       全部为赛前概率，红黑不计情绪，只按长期期望复盘。不构成投注建议。
     </div>`;
 }
@@ -698,12 +687,10 @@ function viewRecord(){
       <h3>比分模型回测</h3>
       <div class="hint">${bt.at ? "更新于 " + esc(bt.at) : "暂无"} · 样本 ${bt.n || 0} 场</div>
       <div class="btgrid">
-        <div class="bt"><b>${pct(bt.top1_rate, 1)}</b><span>Top1 命中</span></div>
-        <div class="bt"><b>${pct(bt.top3_rate, 1)}</b><span>Top3 覆盖</span></div>
-        <div class="bt"><b>${pct(bt.top5_rate, 1)}</b><span>Top5 覆盖</span></div>
-        <div class="bt"><b>${pct(bt.top10_rate, 1)}</b><span>Top10 覆盖</span></div>
+        <div class="bt"><b>${pct(bt.score_answer_rate, 1)}</b><span>比分答案命中</span></div>
+        <div class="bt"><b>${bt.n || 0}</b><span>回测样本（场）</span></div>
       </div>
-      <div class="btmeta">Dixon-Coles ρ = ${bt.rho != null ? Number(bt.rho).toFixed(2) : "—"} · 集成平均分布误差 ${bt.dist != null ? Number(bt.dist).toFixed(3) : "—"} · 比分单场首选命中约 ${pct(bt.top1_rate, 1)}，串关需乘概率。</div>
+      <div class="btmeta">Dixon-Coles ρ = ${bt.rho != null ? Number(bt.rho).toFixed(2) : "—"} · 集成平均分布误差 ${bt.dist != null ? Number(bt.dist).toFixed(3) : "—"} · 每玩法只有一个答案，比分答案就是矩阵最高格。</div>
     </div>
     <div class="note">
       命中率是长期校准指标，不是承诺。比分玩法单场命中率本来就低，靠高赔率覆盖；串关概率是各腿相乘，
