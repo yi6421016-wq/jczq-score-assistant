@@ -15,6 +15,7 @@ WD = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 BF_SOURCE = "https://trade.500.com/jczq/?playid=271&g=2&date=%s"
 BQC_SOURCE = "https://trade.500.com/jczq/?playid=272&g=2&date=%s"
 JQS_SOURCE = "https://trade.500.com/jczq/?playid=270&g=2&date=%s"
+OUZHI_SOURCE = "https://odds.500.com/fenxi/ouzhi-%s.shtml"
 
 
 def _attrs(tag):
@@ -128,6 +129,52 @@ def parse_matches(page):
         seen.add(x["no"])
         uniq.append(x)
     return uniq
+
+
+def _cell(html, key):
+    m = re.search(r'id="%s"[^>]*>\s*([\d.]+)' % key, html)
+    return float(m.group(1)) if m else None
+
+
+def _triple(html, keys):
+    vals = [_cell(html, k) for k in keys]
+    return vals if all(v is not None for v in vals) else None
+
+
+def parse_ouzhi(html):
+    """解析欧赔页的初盘/即时公司均值；结构不全返回 None。"""
+    open_odds = _triple(html, ("avwinc2", "avdrawc2", "avlostc2"))
+    now_odds = _triple(html, ("avwinj2", "avdrawj2", "avlostj2"))
+    if not open_odds or not now_odds:
+        return None
+    return {
+        "open": {
+            "odds": open_odds,
+            "probs": _triple(html, ("avwinlc2", "avdrawlc2", "avlostlc2")),
+            "kelly": _triple(html, ("avklwc2", "avkldc2", "avkllc2")),
+            "return": _cell(html, "avpaylc2"),
+        },
+        "now": {
+            "odds": now_odds,
+            "probs": _triple(html, ("avwinlj2", "avdrawlj2", "avlostlj2")),
+            "kelly": _triple(html, ("avklwj2", "avkldj2", "avkllj2")),
+            "return": _cell(html, "avpaylj2"),
+        },
+    }
+
+
+def fetch_ouzhi(fid, getter=http_get, log=print):
+    fid = str(fid or "").strip()
+    if not fid.isdigit():
+        return None
+    try:
+        data = parse_ouzhi(getter(OUZHI_SOURCE % fid))
+    except Exception as e:
+        log(f"欧赔抓取失败：{fid} {e}")
+        return None
+    if data is None:
+        log(f"欧赔页结构异常：{fid}")
+    return data
 
 
 def parse_bf(page):

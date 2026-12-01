@@ -1,6 +1,6 @@
 """football-data.co.uk 历史赛果/射门/赔率导入。
 
-只做“外部基准数据”：9 大联赛，两个赛季。用于
+只做“外部基准数据”：9 大联赛，五个赛季。用于
   - Elo 长历史
   - 射门代理 xG
   - ML 训练样本
@@ -19,7 +19,9 @@ LEAGUES = {
     "E0": "英超", "D1": "德甲", "SP1": "西甲", "I1": "意甲", "F1": "法甲",
     "N1": "荷甲", "T1": "土超", "B1": "比甲", "P1": "葡超",
 }
-SEASONS = ("2627", "2526")
+SEASONS = ("2627", "2526", "2425", "2324", "2223")
+# 当季文件每轮都在增加，需要定期覆盖下载；历史赛季只用缺失才补
+CURRENT_SEASON = "2627"
 BASE = "https://www.football-data.co.uk/mmz4281/{season}/{league}.csv"
 
 # 2025-26 赛季标定：xG ≈ 0.287×射正 + 0.155（主），0.277×射正 + 0.140（客）
@@ -32,13 +34,14 @@ def _path(season, league):
 
 
 def ensure_csvs(seasons=SEASONS, force=False, log=print):
-    """缺文件才下载；返回成功可用的文件数。"""
+    """缺文件才下载；当季文件每次覆盖，历史赛季只补缺。返回成功可用的文件数。"""
     EXTERNAL_DIR.mkdir(parents=True, exist_ok=True)
     ok = 0
     for season in seasons:
+        refresh = force or season == CURRENT_SEASON
         for league in LEAGUES:
             p = _path(season, league)
-            if p.exists() and p.stat().st_size > 10000 and not force:
+            if p.exists() and p.stat().st_size > 10000 and not refresh:
                 ok += 1
                 continue
             try:
@@ -119,3 +122,7 @@ def load_external(log=print):
                     "xg": xg, "source": "ext",
                 })
     return out
+
+
+if __name__ == "__main__":
+    print(f"外部数据可用 {ensure_csvs()} 个文件")

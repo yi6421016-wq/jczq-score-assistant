@@ -13,6 +13,10 @@ MODE="${1:---daily}"
 
 APP="$JCZQ_HOME/模拟投注/jczq_app.py"
 
+# 刷新 football-data 当季赛果（历史赛季缺文件才补）；失败不阻断
+PYTHONPATH="$JCZQ_HOME/新版/代码" python -m jczq_pro.data.external \
+  || echo "外部数据刷新失败，用本地已有文件继续"
+
 # 四模型版运行时配置（含本机 python 路径，不提交）
 mkdir -p "$JCZQ_HOME/新版"
 printf '{"python": "%s", "code": "%s"}\n' "$(command -v python)" "$JCZQ_HOME/新版/代码" \
@@ -31,6 +35,8 @@ case "$MODE" in
     python "$APP" --pro-recommend --no-open
     python "$JCZQ_HOME/模拟投注/plan_a.py" "$(date +%F)" || rc=1
     python "$JCZQ_HOME/模拟投注/odds_capture.py" "$(date +%F)" || rc=1
+    # CLV 只做统计评估，失败不阻断日报与出票
+    python "$JCZQ_HOME/模拟投注/clv.py" || echo "CLV 评估失败，不影响主流程"
     ;;
   simbank)
     python "$JCZQ_HOME/模拟投注/simbank.py" daily; rc=$?

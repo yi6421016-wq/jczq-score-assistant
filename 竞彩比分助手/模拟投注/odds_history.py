@@ -39,6 +39,7 @@ def append_snapshot(path, captured_at, matches, source):
                 "line": hc.get("h"),
                 "odds": hc.get("odds"),
             } if isinstance(hc, dict) else None,
+            "ouzhi": m.get("ouzhi") or None,
             "score_odds": m.get("bf_odds") or {},
             "total_goals_odds": m.get("jq_odds") or {},
             "half_full_odds": m.get("bq_odds") or [],
