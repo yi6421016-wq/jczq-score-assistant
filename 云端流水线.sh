@@ -39,6 +39,11 @@ case "$MODE" in
     python "$JCZQ_HOME/模拟投注/clv.py" || echo "CLV 评估失败，不影响主流程"
     ;;
   simbank)
+    # 定时若跑在日报之前，先补一次日报，避免“今日没有数据”直接空转
+    if [ ! -f "$JCZQ_HOME/新版/数据/预测_$(date +%F).json" ]; then
+      echo "今日尚未封存，先跑一次日报"
+      python "$APP" --daily || echo "补跑日报失败，继续尝试出票"
+    fi
     python "$JCZQ_HOME/模拟投注/simbank.py" daily; rc=$?
     ;;
   backtest)
