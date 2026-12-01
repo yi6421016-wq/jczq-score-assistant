@@ -192,6 +192,7 @@
   .badge.win{background:var(--posbg);color:var(--pos)}
   .badge.lose{background:var(--negbg);color:var(--neg)}
   .badge.pend{background:var(--warnbg);color:var(--warn)}
+  .badge.unb{background:#e8f1ff;color:#2f6fed}
   .tmeta{
     display:flex;flex-wrap:wrap;gap:3px 12px;margin:7px 0 8px;
     font-size:10.5px;color:var(--sub);font-variant-numeric:tabular-nums;
@@ -419,6 +420,7 @@ const hfHint = m => {
 };
 const badge = s => s === "中" ? '<span class="badge win">中</span>' :
                      s === "未中" ? '<span class="badge lose">未中</span>' :
+                     s === "未开" ? '<span class="badge unb">未开</span>' :
                      '<span class="badge pend">待结算</span>';
 const markHtml = ok => ok == null ? "" : `<i class="hitmark ${ok?"ok":"no"}">${ok?"✓":"×"}</i>`;
 
@@ -539,7 +541,7 @@ function viewToday(){
 
 /* ---------- 模拟投注 ---------- */
 function ticketCard(b){
-  const cls = b.status === "中" ? "win" : b.status === "未中" ? "lose" : "pend";
+  const cls = b.status === "中" ? "win" : b.status === "未中" ? "lose" : b.status === "未开" ? "unb" : "pend";
   const legs = (b.legs || []).map(l => `
     <div class="leg">
       <div class="legtop"><span class="lno">${esc(l.no || "")}</span>
@@ -554,6 +556,7 @@ function ticketCard(b){
   const evCls = (b.ev || 0) > 0 ? "pos" : "neg";
   const pay = b.status === "中" ? `返还 <b>¥${money1(b.payout)}</b>` :
               b.status === "未中" ? `盈亏 <b class="neg">−¥${money1(b.stake)}</b>` :
+              b.status === "未开" ? `未开退回 <b>¥${money1(b.payout)}</b>（盈亏 0）` :
               `中则返还 <b>¥${money1((b.stake || 0) * (b.odds || 0))}</b>`;
   return `<div class="ticket">
     <div class="thead">
@@ -612,7 +615,7 @@ function viewSim(){
       <div class="kpi hero ${heroCls}"><em>累计盈亏（已结算）</em><b>${sgn(st.profit || 0, 1)}</b>
         <span>${st.settled_n || 0} 注 · 投入 ¥${money(st.stake)} · 返还 ¥${money(st.payout)}</span></div>
       <div class="kpi"><em>命中率</em><b>${pct(st.hit_rate, 0)}</b><span>${st.hits || 0} 中 / ${st.settled_n || 0} 注</span></div>
-      <div class="kpi"><em>待结算</em><b class="x">${st.pending_n || 0} 注</b><span>本金 ¥${money(st.pending_stake)}</span></div>
+      <div class="kpi"><em>待结算</em><b class="x">${st.pending_n || 0} 注</b><span>本金 ¥${money(st.pending_stake)}${st.unopened_n ? ` · 未开 ${st.unopened_n} 注` : ""}</span></div>
       <div class="kpi"><em>今日方案</em><b>${todayBets.length} 注</b><span>¥${money(todayStake)}${todayBets.length ? "" : " · 未生成"}</span></div>
       <div class="kpi"><em>结算返还</em><b>¥${money(st.payout)}</b><span>含中奖返还</span></div>
     </div>

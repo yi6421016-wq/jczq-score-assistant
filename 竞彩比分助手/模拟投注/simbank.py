@@ -429,6 +429,26 @@ def leg_hit(leg, m):
     return None
 
 
+def _leg_overdue(b, leg, m, now=None):
+    """无赛果的腿是否已过开球后 24 小时的结算宽限。"""
+    if now is None:
+        now = datetime.now()
+    ko = str((m or {}).get("kickoff") or "")
+    t = None
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            t = datetime.strptime(ko, fmt)
+            break
+        except ValueError:
+            pass
+    if t is None:
+        try:
+            t = datetime.strptime(str(b.get("day") or ""), "%Y-%m-%d")
+        except ValueError:
+            return False
+    return now - t >= timedelta(hours=24)
+
+
 def cmd_settle(args):
     days = [args.day] if args.day else None
     bets = load_ledger()
@@ -452,6 +472,21 @@ def cmd_settle(args):
             leg["score"] = m.get("score", "")
             hits.append(h)
         if any(h is None for h in hits):
+            missing = [(leg, smap.get(leg["no"]) or {})
+                       for leg, h in zip(b["legs"], hits) if h is None]
+            if not all(_leg_overdue(b, leg, m) for leg, m in missing):
+                continue
+            if any(h is False for h in hits):
+                b["status"] = "未中"
+                b["payout"] = 0.0
+                log("超时结算 %s：已有判负腿，按未中处理" % b["id"])
+            else:
+                b["status"] = "未开"
+                b["payout"] = round(float(b["stake"]), 2)
+                log("超时结算 %s：开球超 24 小时仍无赛果，按未开处理，退还本金 %.2f 元"
+                    % (b["id"], b["payout"]))
+            b["settled"] = now_str()
+            changed = True
             continue
         win = all(hits)
         b["status"] = "中" if win else "未中"
@@ -518,6 +553,7 @@ def cmd_report(args):
     settled = [b for b in bets if b.get("status") in ("中", "未中")]
     pending = [b for b in bets if b.get("status") == "待结算"]
     voided = [b for b in bets if b.get("status") == "作废"]
+    unopened = [b for b in bets if b.get("status") == "未开"]
     stake = sum(b["stake"] for b in settled)
     payout = sum(b["payout"] for b in settled)
     profit = payout - stake
@@ -538,6 +574,9 @@ def cmd_report(args):
     for b in voided:
         d = daily.setdefault(b["day"], {"stake": 0.0, "payout": 0.0, "win": 0, "n": 0})
         d["void"] = d.get("void", 0) + b["stake"]
+    for b in unopened:
+        d = daily.setdefault(b["day"], {"stake": 0.0, "payout": 0.0, "win": 0, "n": 0})
+        d["unplayed"] = d.get("unplayed", 0) + b["stake"]
 
     plays = {}
     for b in settled:
@@ -554,6 +593,8 @@ def cmd_report(args):
             return '<span class="bd lose">未中</span>'
         if b["status"] == "作废":
             return '<span class="bd void">作废</span>'
+        if b["status"] == "未开":
+            return '<span class="bd unb">未开</span>'
         return '<span class="bd pend">待结算</span>'
 
     def leg_rows(b):
@@ -583,6 +624,8 @@ def cmd_report(args):
                    badge(b), leg_rows(b)))
         if b.get("status") == "作废":
             return ('<div class="note">作废原因：%s</div>' % b.get("void_reason", "不具备单关资格")) + card
+        if b.get("status") == "未开":
+            return '<div class="note">未开处理：开球超 24 小时仍无赛果，按未开处理，本金已退回</div>' + card
         return card
 
     def read_plan(d):
@@ -646,6 +689,9 @@ def cmd_report(args):
             parts.append("%.0f（待）" % pend)
         if void:
             parts.append("作废 %.0f" % void)
+        unb = v.get("unplayed", 0)
+        if unb:
+            parts.append("未开 %.0f" % unb)
         pend_txt = " / ".join(parts) if parts else "—"
         day_rows += ('<tr><td class="mono">%s%s</td><td class="num">%.0f</td>'
                      '<td class="num">%.0f</td><td class="num %s">%+.2f</td>'
@@ -733,6 +779,7 @@ tr:last-child td{border-bottom:none}
 .bd{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11.5px}
 .bd.win{background:#e6f4ea;color:#0f9d58}.bd.lose{background:#fdecea;color:#d93025}
 .bd.pend{background:#fff4e5;color:#b26a00}.bd.void{background:#f1f3f5;color:#5f6670}.bd.bf{background:#eef2ff;color:#2f6fed}
+.bd.unb{background:#e8f1ff;color:#2f6fed}
 .curve{width:100%%;height:180px;background:#fff;border:1px solid #e8eaee;border-radius:10px}
 .curve .line{fill:none;stroke:#2f6fed;stroke-width:2}
 .curve .zero{stroke:#d5d8dd;stroke-dasharray:4 4}
@@ -763,7 +810,7 @@ footer{color:#a9aeb8;font-size:12px;margin-top:26px}
 <div class="kpi"><div class="k">回报率</div><div class="v %(pcls)s">%(roi).1f<small>%%</small></div></div>
 <div class="kpi"><div class="k">中票</div><div class="v">%(wins)d<small>/%(nbet)d</small></div></div>
 <div class="kpi"><div class="k">命中率</div><div class="v">%(hit).1f<small>%%</small></div></div>
-<div class="kpi"><div class="k">待结算</div><div class="v">%(pendn)d<small> 注 · ¥%(pendamt).0f</small></div></div>
+<div class="kpi"><div class="k">待结算</div><div class="v">%(pendn)d<small> 注 · ¥%(pendamt).0f</small>%(unbtxt)s</div></div>
 </div>
 %(curve)s
 <h2>%(today)s 方案</h2>
@@ -787,7 +834,7 @@ footer{color:#a9aeb8;font-size:12px;margin-top:26px}
 11-07 的票仍是旧规则（胜平负 2 串 1），11-08 起正常盘改为两注单关，少一层串关、命中率不被平方。
 11-16 为补录：当天定时任务因程序路径失效未出票，事后用当日封存赛事数据按同一规则重算，票面标注「补录」，兑奖照常按赛果结算。
 所有票按“模型概率 × 赔率”取最优，不再为凑赔率反向选腿。同一场的不同玩法可以同时出票，同场同玩法不重复。
-当天可投场次不足时（如只有 1—2 场）只出能凑齐的注，总金额会低于 100 元。只出明确标注“开售单关”的对应玩法；单关资格未知或没有单关时跳过，不为出票放宽概率与正期望门槛。作废票保留在台账中，但不计入命中率与盈亏。兑奖按竞彩规则：全中返还 = 本金 × 赔率乘积。
+当天可投场次不足时（如只有 1—2 场）只出能凑齐的注，总金额会低于 100 元。只出明确标注“开售单关”的对应玩法；单关资格未知或没有单关时跳过，不为出票放宽概率与正期望门槛。作废票保留在台账中，但不计入命中率与盈亏。开球超过 24 小时仍无赛果的注单按未开处理：退还本金、盈亏记 0，不计入命中率与盈亏。兑奖按竞彩规则：全中返还 = 本金 × 赔率乘积。
 全部为模拟记录，不构成投注建议。</div>
 <footer>生成于 %(at)s · 台账 %(ledger)s</footer>
 </div></body></html>""" % {
@@ -797,6 +844,7 @@ footer{color:#a9aeb8;font-size:12px;margin-top:26px}
         "roi": roi * 100, "wins": wins, "nbet": len(settled), "hit": hit_rate * 100,
         "pendn": len(pending),
         "pendamt": sum(float(b.get("stake") or 0) for b in pending),
+        "unbtxt": (" · 未开 %d" % len(unopened)) if unopened else "",
         "curve": ('<h2>余额曲线</h2>' + svg) if svg else "",
         "today": today,
         "today_cards": today_cards,

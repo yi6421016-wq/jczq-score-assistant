@@ -3678,6 +3678,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
             self.tv7.tag_configure("win", background="#eaf7ee")
             self.tv7.tag_configure("lose", background="#fdf1f1")
             self.tv7.tag_configure("wait", background="#fffaf0")
+            self.tv7.tag_configure("unb", background="#eaf1fd")
             self.tv7.tag_configure("odd", background="#fbfcfe")
             self.tv7.bind("<<TreeviewSelect>>", self._sim_detail)
             self.sim_map = {}
@@ -4127,13 +4128,16 @@ def run_gui(start_day=None, selftest=False, tab=None):
 
             for b in rows:
                 st = b.get("status") or "待结算"
-                tag = "win" if st == "中" else ("lose" if st == "未中" else "wait")
+                tag = ("win" if st == "中" else "lose" if st == "未中"
+                       else "unb" if st == "未开" else "wait")
                 if st == "中":
                     pay = "%.2f" % float(b.get("payout") or 0)
                     one = float(b.get("payout") or 0) - float(b.get("stake") or 0)
                     pl_txt = "%+.2f" % one
                 elif st == "未中":
                     pay, pl_txt = "0.00", "%.2f" % -float(b.get("stake") or 0)
+                elif st == "未开":
+                    pay, pl_txt = "%.2f" % float(b.get("payout") or 0), "+0.00"
                 else:
                     pay, pl_txt = "—", "—"
                 summary = " · ".join(
@@ -4182,6 +4186,9 @@ def run_gui(start_day=None, selftest=False, tab=None):
                     float(b.get("payout") or 0) - float(b.get("stake") or 0)))
             elif st == "未中":
                 lines.append("兑奖：未中，返还 0.00 元")
+            elif st == "未开":
+                lines.append("未开：开球超 24 小时仍无赛果，按未开处理，退还本金 %.2f 元"
+                             % float(b.get("payout") or 0))
             else:
                 lines.append("待结算：赛后由 09:10 / 11:20 的定时任务自动兑奖。")
             self._sim_set("\n".join(lines) if lines else "这一注没有腿信息。")

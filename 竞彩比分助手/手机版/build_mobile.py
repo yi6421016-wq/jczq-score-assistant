@@ -230,6 +230,7 @@ def load_ledger():
     trimmed.sort(key=key, reverse=True)
     settled = [b for b in trimmed if b["status"] in ("中", "未中")]
     pending = [b for b in trimmed if b["status"] == "待结算"]
+    unopened = [b for b in trimmed if b["status"] == "未开"]
     stake = sum(float(b["stake"] or 0) for b in settled)
     payout = sum(float(b["payout"] or 0) for b in settled)
     hits = sum(1 for b in settled if b["status"] == "中")
@@ -254,6 +255,8 @@ def load_ledger():
         "profit": round(payout - stake, 2),
         "pending_n": len(pending),
         "pending_stake": round(sum(float(b["stake"] or 0) for b in pending), 2),
+        "unopened_n": len(unopened),
+        "unopened_stake": round(sum(float(b["stake"] or 0) for b in unopened), 2),
         "daily": daily_list,
     }
     return trimmed, stats
