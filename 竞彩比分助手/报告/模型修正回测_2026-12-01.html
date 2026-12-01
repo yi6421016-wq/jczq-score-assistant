@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模型修正回测 · 2026-12-01</title>
+<style>
+  :root{--ink:#1f2430;--muted:#6b7280;--line:#e5e7eb;--bg:#f7f8fa;
+        --good:#0f7b4f;--goodbg:#e8f5ee;--bad:#b3261e;--badbg:#fdecea;
+        --warn:#8a5a00;--warnbg:#fff4d6;--hl:#eef4ff;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 56px}
+  h1{font-size:26px;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;
+        padding:20px 22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  h2{font-size:17px;margin:0 0 12px;padding-left:10px;border-left:4px solid #3b6ef6}
+  p{margin:8px 0}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  thead th{background:#fafbfc;color:var(--muted);font-weight:600;font-size:13px}
+  tbody tr:hover{background:#fbfcfe}
+  .good{color:var(--good);font-weight:600}
+  .bad{color:var(--bad);font-weight:600}
+  .muted{color:var(--muted)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;margin-left:6px}
+  .tag.old{background:#f1f2f4;color:#5b6270}
+  .tag.new{background:var(--goodbg);color:var(--good)}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:4px 0 6px}
+  .kpi{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .kpi b{display:block;font-size:22px;line-height:1.2}
+  .kpi span{color:var(--muted);font-size:12px}
+  .note{background:var(--warnbg);border:1px solid #f0dca6;color:#5c4500;
+        border-radius:10px;padding:12px 14px;font-size:13.5px}
+  .note b{color:var(--warn)}
+  .hl{background:var(--hl)}
+  ul{margin:6px 0 0 18px;padding:0}
+  li{margin:4px 0}
+  .small{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>模型修正回测：2026-11-05 – 2026-11-30</h1>
+  <div class="sub">同窗口 · 同口径 · 以 500.com 封存场次与台账实际赛果为准　|　生成于 2026-12-01</div>
+
+  <div class="cards kpis">
+    <div class="kpi"><b>93</b><span>过去 26 天出票</span></div>
+    <div class="kpi"><b>24</b><span>命中注数（25.8%）</span></div>
+    <div class="kpi"><b>−1.7%</b><span>整体回报率</span></div>
+    <div class="kpi"><b>0</b><span>改规则前的出票（EV&gt;0 卡死）</span></div>
+  </div>
+
+  <div class="card">
+    <h2>一、过去一个多月的实际战绩</h2>
+    <table>
+      <thead><tr><th>玩法 / 票型</th><th>注数</th><th>命中</th><th>命中率</th><th>投入</th><th>回收</th><th>回报率</th></tr></thead>
+      <tbody>
+        <tr><td>胜平负 · 单关</td><td>22</td><td>10</td><td>47.6%</td><td>660</td><td>441.30</td><td class="bad">−33.1%</td></tr>
+        <tr><td>总进球 · 单关</td><td>23</td><td>6</td><td>26.1%</td><td>690</td><td>700.50</td><td class="good">+1.5%</td></tr>
+        <tr><td>半全场 · 单关</td><td>12</td><td>5</td><td>41.7%</td><td>240</td><td>154.00</td><td class="bad">−35.8%</td></tr>
+        <tr class="hl"><td>比分 · 2串1</td><td>25</td><td>1</td><td>4.0%</td><td>500</td><td>910.00</td><td class="good">+82.0%</td></tr>
+        <tr><td>半全场 · 2串1 / 3串1</td><td>7</td><td>0</td><td>0%</td><td>140</td><td>0.00</td><td class="bad">−100%</td></tr>
+        <tr><td>胜平负 · 2串1</td><td>3</td><td>2</td><td>66.7%</td><td>90</td><td>104.58</td><td class="good">+16.2%</td></tr>
+        <tr><td>混合 · 2串1</td><td>1</td><td>0</td><td>0%</td><td>30</td><td>0.00</td><td class="bad">−100%</td></tr>
+        <tr><td><b>合计</b></td><td><b>93</b></td><td><b>24</b></td><td><b>25.8%</b></td><td><b>2350</b></td><td><b>2310.38</b></td><td class="bad"><b>−1.7%</b></td></tr>
+      </tbody>
+    </table>
+    <p class="small">整体没有大亏，是因为 11-08 的比分 2串1 中了一注 910 元；把它拿掉，其余 92 注的回报率约 −26%。比分 2串1 也是命中率最低的一类（4%）。</p>
+  </div>
+
+  <div class="card">
+    <h2>二、模型本身的校准：没有系统性高估</h2>
+    <table>
+      <thead><tr><th>模型（745 场走步回测）</th><th>样本</th><th>预测胜率</th><th>实际命中</th><th>LogLoss</th><th>结论</th></tr></thead>
+      <tbody>
+        <tr><td>四模型集成</td><td>745</td><td>—</td><td>57.05%</td><td>0.9596</td><td>略优于市场（0.9582）</td></tr>
+        <tr><td>33%–50% 概率段</td><td>338</td><td>43.1%</td><td>48.8%</td><td>—</td><td class="good">偏保守</td></tr>
+        <tr><td>50%–67% 概率段</td><td>299</td><td>57.8%</td><td>59.5%</td><td>—</td><td class="good">偏保守</td></tr>
+        <tr><td>67%–83% 概率段</td><td>107</td><td>72.3%</td><td>75.7%</td><td>—</td><td class="good">偏保守</td></tr>
+      </tbody>
+    </table>
+    <p>全量样本上模型并不高估，甚至略保守。真正的高估只出现在“被选中的票”上：</p>
+    <table>
+      <thead><tr><th>被选中的腿（132 腿）</th><th>腿数</th><th>模型平均 p</th><th>实际命中</th><th>偏差</th></tr></thead>
+      <tbody>
+        <tr><td>胜平负</td><td>28</td><td>65.6%</td><td>53.6%</td><td class="bad">−12.0pp</td></tr>
+        <tr><td>半全场</td><td>31</td><td>41.3%</td><td>32.3%</td><td class="bad">−9.0pp</td></tr>
+        <tr><td>比分</td><td>49</td><td>12.0%</td><td>10.2%</td><td class="bad">−1.8pp</td></tr>
+        <tr><td>总进球</td><td>24</td><td>22.0%</td><td>25.0%</td><td class="good">+3.0pp</td></tr>
+      </tbody>
+    </table>
+    <p class="small">这是典型的“赢家诅咒”：旧规则专挑模型与市场分歧最大的格子，等于专挑模型最容易出错的地方。不是概率算错，而是选法把误差放大了。</p>
+  </div>
+
+  <div class="card">
+    <h2>三、根因：选票规则，而不是概率</h2>
+    <ul>
+      <li><b>11-30 之前：没有任何正期望门槛。</b>台账里 11-10 之后每一注的 EV 都在 −0.03 到 −0.45 之间，等于长期按 89%–91% 的返还率买票。</li>
+      <li><b>11-30 之后：加了 EV&gt;0 门槛，却把所有票都卡死了。</b>模型与市场几乎一致，扣掉水位后不存在正 EV；于是 12-01 出票 0 注。</li>
+      <li><b>结构问题：</b>比分 2串1 联合命中率仅 4%，却占 25 注；半全场 2串1/3串1 7 注全灭。</li>
+    </ul>
+    <p>结论：<b>不需要改概率模型，需要改“选哪一格、允许让多少水”的规则。</b></p>
+  </div>
+
+  <div class="card">
+    <h2>四、同窗口新旧规则对比（293 场 · 25 天）</h2>
+    <p class="small">旧规则＝按“模型概率×赔率”最大选、无 EV 门槛；新规则＝在概率/赔率区间内选<strong>模型把握最大</strong>的一格，并设 EV 地板。两边用同一批封存场次、同一批赛果。这里回放的是“所有场次”口径（不额外限单关资格），所以与上面台账的实际数字会有差异；新旧两边可直接横向比较。</p>
+    <table>
+      <thead><tr><th>票型</th><th>旧：注数 / 命中率 / 回报</th><th>新：注数 / 命中率 / 回报</th><th>变化</th></tr></thead>
+      <tbody>
+        <tr><td>胜平负单关（N1）</td><td>25 / 56% / −19.0%</td><td>21 / <b>67%</b> / −7.1%</td><td class="good">命中 +11pp</td></tr>
+        <tr><td>总进球单关（N2）</td><td>25 / 20% / −28.2%</td><td>15 / <b>27%</b> / −15.0%</td><td class="good">命中 +7pp</td></tr>
+        <tr><td>半全场单关（H2）</td><td>18 / 61% / −2.9%</td><td>11 / <b>73%</b> / +18.4%</td><td class="good">命中 +12pp</td></tr>
+        <tr><td>比分票（H1）</td><td>2串1：25 / 4% / +82%<span class="tag old">靠一注 910</span></td><td>单关：25 / <b>12%</b> / −28.8%</td><td class="good">命中 +8pp，回报更稳</td></tr>
+        <tr class="hl"><td><b>合计</b></td><td><b>93 / 33.3% / +1.9%</b></td><td><b>72 / 40.3% / −12.0%</b></td><td class="good"><b>命中 +7pp</b></td></tr>
+        <tr><td>只看 N1+N2+H2</td><td>68 / 44.1% / −19.6%</td><td>47 / <b>55.3%</b> / −5.5%</td><td class="good">命中 +11pp，亏损减半</td></tr>
+        <tr><td>只看最稳 N1+H2</td><td>—</td><td><b>32 / 68.8% / −0.5%</b></td><td class="good">接近打平</td></tr>
+      </tbody>
+    </table>
+    <p class="small">旧规则的 +1.9% 全部来自比分 2串1 那一注 910 元；剔除后旧结构整体约 −19.6%。新规则 72 注分布更均匀，命中率 40.3%，且没有靠单注暴击。</p>
+  </div>
+
+  <div class="card">
+    <h2>五、已落地的修正</h2>
+    <table>
+      <thead><tr><th>票型</th><th>选法</th><th>概率门槛</th><th>赔率区间</th><th>EV 地板</th></tr></thead>
+      <tbody>
+        <tr><td>H1 比分单关（20 元）</td><td>模型同向最高比分，取把握最大</td><td>≥ 10%</td><td>4.00 – 10.00</td><td>−35%</td></tr>
+        <tr><td>H2 半全场单关（20 元）</td><td>半全场首选，取把握最大</td><td>≥ 45%</td><td>1.40 – 3.20</td><td>−15%</td></tr>
+        <tr><td>N1 胜平负单关（30 元）</td><td>三选一里概率最高</td><td>≥ 55%</td><td>1.30 – 2.00</td><td>−10%</td></tr>
+        <tr><td>N2 总进球单关（30 元）</td><td>进球区间里概率最高</td><td>≥ 24%</td><td>2.40 – 5.00</td><td>−15%</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>比分 2串1 改为<b>比分单关</b>：少一层串关，命中率从 4% 提到约 12%，不再靠一注暴击撑战绩。</li>
+      <li>把“EV&gt;0”改成按票型设置的 <b>EV 地板</b>：承认 89%–91% 返还率的存在，但不允许买到比地板更差的票。</li>
+      <li>N1 缩窄到 1.30–2.00，只买真正有把握的胜平负，不再为了赔率去碰 3 倍冷门。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>六、今天（12-01）按新规则出的票</h2>
+    <table>
+      <thead><tr><th>票型</th><th>场次</th><th>选择</th><th>模型概率</th><th>赔率</th><th>EV</th><th>本金</th></tr></thead>
+      <tbody>
+        <tr><td>比分单关</td><td>周二007 国际米兰–热那亚</td><td>2-0</td><td>11.4%</td><td>6.00</td><td>−31.8%</td><td>20</td></tr>
+      </tbody>
+    </table>
+    <p class="small">N1 今天没有开售胜平负单关；H2 半全场最高把握只有 22.6%，不到 45% 门槛；N2 总进球最高把握 23.4%，差 0.6pp 不到 24% 门槛。三项全部按规则跳过，只出 1 注 20 元，不凑数。</p>
+  </div>
+
+  <div class="note">
+    <b>必须说清楚：</b>“确保中奖”做不到。以上是 25 天、293 场的小样本回测，H2 只有 11 注、N2 只有 15 注，命中率本身有波动；
+    竞彩返还率 89%–91%，长期数学期望仍为负。能改善的是<b>单票命中率</b>（四票结构约 40%，只留 N1+H2 约 69%）和<b>避免系统性买负期望票</b>。
+    如果目标是“战绩好看、少空仓”，建议再砍掉 N2 与 H1，只保留 N1+H2；这会牺牲每天 50 元的娱乐注，但命中率最高、回撤最小。
+  </div>
+
+</div>
+</body>
+</html>
