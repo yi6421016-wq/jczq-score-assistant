@@ -232,7 +232,7 @@
       2,
       5
     ],
-    "draw_clock": "20:30",
+    "draw_clock": "21:25",
     "sales_close": "20:00",
     "launch_agent": "com.qoder.daletou.sync",
     "port": 8765,

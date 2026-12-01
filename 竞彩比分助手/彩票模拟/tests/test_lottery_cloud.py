@@ -113,6 +113,21 @@ class NextDrawTests(TempRuntime):
         self.assertEqual((tp, td), (26138, "2026-12-02"))
 
 
+class RegisterBatchClockTests(TempRuntime):
+    def test_target_follows_injected_clock(self):
+        """登记批次的目标期由调用方时钟决定，不受真实挂钟影响。"""
+        draws = self.seed_history("ssq")
+        tickets = [{"main": [1, 2, 3, 4, 5, 6], "sub": [7]}]
+        before = E.register_batch(tickets, draws=draws,
+                                 now=datetime(2026, 12, 1, 12, 0))["batch"]
+        after = E.register_batch(tickets, draws=draws,
+                                 now=datetime(2026, 12, 1, 20, 30))["batch"]
+        self.assertEqual((before["target_period"], before["target_date"]),
+                         (26138, "2026-12-01"))
+        self.assertEqual((after["target_period"], after["target_date"]),
+                         (26139, "2026-12-03"))
+
+
 class EnsureBatchTests(TempRuntime):
     def test_generates_five_once_then_skips(self):
         draws = self.seed_history("ssq")

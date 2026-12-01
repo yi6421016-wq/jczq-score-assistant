@@ -64,7 +64,8 @@ def ensure_batch(gid, draws, now=None):
     an = E.analyze(draws)
     tickets = E.make_tickets(an, GROUPS, STRATEGY, int(period), True)
     res = E.register_batch(tickets, strategy=STRATEGY, seed=str(period),
-                           source="云端自动", draws=draws)
+                           source="云端自动", draws=draws, target_period=period,
+                           now=now)
     return {"created": not res.get("duplicate"), "duplicate": res.get("duplicate", False),
             "batch": res["batch"], "period": period, "date": date}
 

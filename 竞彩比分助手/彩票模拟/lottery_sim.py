@@ -284,7 +284,7 @@ class GameSpec:
 
 
 def _gate_hour(clock: str) -> int:
-    """开奖时刻所在小时向上取整：20:30→21、21:15→22。"""
+    """开奖时刻所在小时向上取整：20:45→21、21:25→22。"""
     hh, mm = (int(x) for x in str(clock).split(":")[:2])
     return hh + 1 if mm > 0 else hh
 
@@ -2008,7 +2008,8 @@ def settle_ledger(ledger: dict, draws: list) -> int:
 
 def register_batch(tickets, strategy: str = "balanced", seed: str = "",
                    source: str = "app", draws: list | None = None,
-                   target_period: int | None = None) -> dict:
+                   target_period: int | None = None,
+                   now: datetime | None = None) -> dict:
     """登记一批推荐号码；同一目标期内完全相同的号码只记一次。"""
     cleaned = _clean_tickets(tickets)
     with _ledger_lock():
@@ -2017,7 +2018,7 @@ def register_batch(tickets, strategy: str = "balanced", seed: str = "",
             draws = load_history()
         settle_ledger(ledger, draws)
         latest = draws[-1]
-        auto_period, auto_date = _next_draw(latest)
+        auto_period, auto_date = _next_draw(latest, now)
         tp = int(target_period or auto_period)
         drawn = next((d for d in draws if d["period"] == tp), None)
         target_date = drawn["date"] if drawn else auto_date
@@ -2405,7 +2406,7 @@ def print_ledger(st: dict) -> None:
 # 八、数据同步
 # ---------------------------------------------------------------------------
 def _expected_latest_date(now: datetime | None = None) -> date:
-    """闸门小时取规格 draw_clock 向上取整（20:30→21、21:15→22），不重复存两份。"""
+    """闸门小时取规格 draw_clock 向上取整（21:15→22、21:25→22），不重复存两份。"""
     now = now or datetime.now()
     day = now.date()
     if day.weekday() in SP.draw_weekdays and now.hour < SP.gate_hour:
