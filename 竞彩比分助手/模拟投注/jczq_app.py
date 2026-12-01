@@ -6162,6 +6162,8 @@ def main(argv):
         elif cmd == "--gui-sim":
             prepare_model()
             run_gui(None, tab=6)
+        elif cmd == "--gui-lot":
+            run_gui(None, tab=7)
         elif cmd == "--gui-selftest":
             prepare_model()
             run_gui(None, selftest=True)
