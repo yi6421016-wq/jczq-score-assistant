@@ -64,6 +64,26 @@ class OuzhiCaptureTests(unittest.TestCase):
         self.assertEqual(first["ouzhi"]["now"]["odds"], [2.0, 3.4, 3.8])
         self.assertIsNone(second["ouzhi"])
 
+    def test_capture_stops_ouzhi_after_two_failures(self):
+        matches = [
+            {"no": f"周二{i:03d}", "fid": str(300 + i), "league": "亚冠",
+             "home": "A", "away": "B", "kickoff": "2026-12-01 20:00",
+             "odds": [2.0, 3.4, 3.8], "single": True}
+            for i in range(1, 6)
+        ]
+        asked = []
+
+        def failing(fid):
+            asked.append(fid)
+            return None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "odds.jsonl"
+            capture_snapshot("2026-12-01", fetcher=lambda day: matches, path=path,
+                             captured_at="2026-12-01 10:00:00", ouzhi_fetcher=failing)
+
+        self.assertEqual(len(asked), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

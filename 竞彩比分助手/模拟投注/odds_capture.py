@@ -20,14 +20,15 @@ def capture_snapshot(day, fetcher=fetch_day, path=DEFAULT_PATH, captured_at=None
                      ouzhi_fetcher=None, ouzhi_limit=OUZHI_LIMIT):
     matches = fetcher(day)
     if ouzhi_fetcher:
-        used = 0
+        used = failures = 0
         for m in matches:
-            if used >= ouzhi_limit:
+            if used >= ouzhi_limit or failures >= 2:
                 break
             if not m.get("single"):
                 continue
             m["ouzhi"] = ouzhi_fetcher(str(m.get("fid") or ""))
             used += 1
+            failures = failures + 1 if m["ouzhi"] is None else 0
             time.sleep(0.15)
     return append_snapshot(path, captured_at or dt.datetime.now(), matches, source="500.com")
 

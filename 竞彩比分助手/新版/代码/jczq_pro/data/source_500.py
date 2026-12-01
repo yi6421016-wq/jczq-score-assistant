@@ -163,7 +163,11 @@ def parse_ouzhi(html):
     }
 
 
-def fetch_ouzhi(fid, getter=http_get, log=print):
+def _ouzhi_get(url):
+    return http_get(url, timeout=8, tries=1)
+
+
+def fetch_ouzhi(fid, getter=_ouzhi_get, log=print):
     fid = str(fid or "").strip()
     if not fid.isdigit():
         return None
