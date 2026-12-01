@@ -3277,6 +3277,49 @@ def daily(day=None, do_open=False):
     return ev
 
 
+# ---------------------------------------------------------------- 彩票模拟
+LOTTERY_GAMES = ("ssq", "dlt")
+LOTTERY_ROOTS = (BASE / "彩票模拟",
+                 Path.home() / "竞彩云端仓库" / "竞彩比分助手" / "彩票模拟")
+
+
+def lottery_root(root=None):
+    """找到彩票模块目录；显式传入的路径不做回退。"""
+    if root is not None:
+        return Path(root) if (Path(root) / "彩票云端.py").exists() else None
+    for cand in LOTTERY_ROOTS:
+        if (cand / "彩票云端.py").exists():
+            return cand
+    return None
+
+
+def lottery_summary(root=None):
+    """离线读取双色球/大乐透台账，返回 {玩法: 摘要}；模块缺失时返回空。"""
+    d = lottery_root(root)
+    if not d:
+        return {}
+    import importlib.util
+    sys.path.insert(0, str(d))
+    try:
+        spec = importlib.util.spec_from_file_location("jczq_lottery_cloud",
+                                                      d / "彩票云端.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        out = {}
+        for gid in LOTTERY_GAMES:
+            try:
+                out[gid] = mod.summary(gid)
+            except Exception as e:
+                log("彩票台账读取失败（%s）：%s" % (gid, e))
+        return out
+    except Exception as e:
+        log("彩票模块加载失败：%s" % e)
+        return {}
+    finally:
+        if sys.path and sys.path[0] == str(d):
+            sys.path.pop(0)
+
+
 # ---------------------------------------------------------------- GUI
 def run_gui(start_day=None, selftest=False, tab=None):
     import calendar
@@ -3685,6 +3728,54 @@ def run_gui(start_day=None, selftest=False, tab=None):
             # 表格最后 pack：空间不足时优先压缩表格，明细区始终可见
             wrap7.pack(fill="both", expand=True)
 
+            # 彩票模拟
+            f8 = ttk.Frame(nb, padding=8)
+            nb.add(f8, text=" 彩票模拟 ")
+            self.lot_tab = f8
+            bar8 = ttk.Frame(f8)
+            bar8.pack(fill="x", pady=(0, 8))
+            self.lot_note = ttk.Label(
+                bar8, style="Sub.TLabel", wraplength=660, justify="left",
+                text=("双色球每周二、四、日，大乐透每周一、三、六，开奖前自动生成 5 注"
+                      "（每注 2 元，每期 10 元），开奖后按官方奖级自动比对兑奖；"
+                      "一、二等奖按当期公告奖金，无人中奖时用历史均值估算。只记账，不代下单。"))
+            ttk.Button(bar8, text="打开大乐透战绩", style="Bar.TButton",
+                       command=lambda: self.act_lot_open("dlt")).pack(side="right", padx=3)
+            ttk.Button(bar8, text="打开双色球战绩", style="Bar.TButton",
+                       command=lambda: self.act_lot_open("ssq")).pack(side="right", padx=3)
+            ttk.Button(bar8, text="刷新", style="BarAccent.TButton",
+                       command=self._lottery).pack(side="right", padx=3)
+            self.lot_note.pack(side="left")
+
+            self.lot_cards = ttk.Frame(f8)
+            self.lot_cards.pack(fill="x", pady=(0, 8))
+
+            cols8 = [("game", "玩法", 76), ("period", "期号", 76), ("day", "开奖日", 92),
+                     ("no", "注", 40), ("main", "主区", 296), ("sub", "副区", 108),
+                     ("rank", "结果", 104), ("pl", "盈亏", 82)]
+            wrap8 = ttk.Frame(f8)
+            wrap8.rowconfigure(0, weight=1)
+            wrap8.columnconfigure(0, weight=1)
+            self.tv8 = ttk.Treeview(wrap8, columns=[c[0] for c in cols8],
+                                    show="headings", style="Four.Treeview")
+            for k, t, w in cols8:
+                self.tv8.heading(k, text=t)
+                self.tv8.column(k, width=w, minwidth=40,
+                                anchor="w" if k in ("main", "sub") else "center",
+                                stretch=(k == "main"))
+            y8 = ttk.Scrollbar(wrap8, orient="vertical", command=self.tv8.yview)
+            self.tv8.configure(yscrollcommand=y8.set)
+            self.tv8.grid(row=0, column=0, sticky="nsew")
+            y8.grid(row=0, column=1, sticky="ns")
+            self.tv8.tag_configure("win", background="#eaf7ee")
+            self.tv8.tag_configure("lose", background="#fdf1f1")
+            self.tv8.tag_configure("wait", background="#fffaf0")
+            self.tv8.tag_configure("odd", background="#fbfcfe")
+            wrap8.pack(fill="both", expand=True)
+            self.lot_tip = ttk.Label(f8, style="Sub.TLabel", wraplength=1120,
+                                     justify="left", text="")
+            self.lot_tip.pack(side="bottom", anchor="w", pady=(8, 0))
+
             # 日志
             f3 = ttk.Frame(nb, padding=8)
             nb.add(f3, text=" 运行日志 ")
@@ -3928,6 +4019,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
                 self._four(None)
                 self._recommend(day)
                 self._simbank()
+                self._lottery()
                 return
             ev = evaluate(data)
             hfn, hfh = hf_tally(data)
@@ -4017,6 +4109,7 @@ def run_gui(start_day=None, selftest=False, tab=None):
             self._history()
             self._simbank()
             self._recommend(day)
+            self._lottery()
             self.stamp.configure(text=self._stamp(day))
 
         def _cards(self, items):
@@ -4220,6 +4313,103 @@ def run_gui(start_day=None, selftest=False, tab=None):
                     return
             open_path(self.SIM_REPORT)
 
+        # ---- 彩票模拟
+        LOT_ORDER = ("ssq", "dlt")
+        LOT_SHORT = {"ssq": "双色球", "dlt": "大乐透"}
+        LOT_REPORT = {"ssq": "双色球模拟战绩.html", "dlt": "大乐透模拟战绩.html"}
+
+        def _lottery(self):
+            for w in self.lot_cards.winfo_children():
+                w.destroy()
+            self.tv8.delete(*self.tv8.get_children())
+            data = lottery_summary()
+            if not data:
+                self.lot_tip.configure(
+                    text="本机还没有彩票台账：先跑一次「从云端拉取」，"
+                         "云端定时任务会在每期开奖前自动出 5 注。")
+                return
+            self.lot_tip.configure(text="")
+            pad = lambda n: "%02d" % int(n)
+            stats = [(gid, data[gid]) for gid in self.LOT_ORDER if data.get(gid)]
+            st_all = [v["stats"] for _, v in stats]
+            pend_cost = sum(s["pending_cost"] for s in st_all)
+            cost = sum(s["cost"] for s in st_all)
+            prize = sum(s["prize"] for s in st_all)
+            settled = sum(s["settled"] for s in st_all)
+            wins = sum(s["wins"] for s in st_all)
+            tickets = sum(s["tickets"] for s in st_all)
+            pl = round(prize - cost, 2)
+            pl_color = "#15803d" if pl > 0 else ("#b91c1c" if pl < 0 else "#0f172a")
+
+            def card(title, value, color="#0f172a", sub=""):
+                c = tk.Frame(self.lot_cards, bg="#ffffff", highlightthickness=1,
+                             highlightbackground="#e2e8f0")
+                c.pack(side="left", fill="x", expand=True, padx=(0, 8))
+                tk.Label(c, text=title, font=("PingFang SC", 10), bg="#ffffff",
+                         fg="#64748b", anchor="w").pack(fill="x", padx=10, pady=(6, 0))
+                tk.Label(c, text=value, font=("PingFang SC", 16, "bold"), bg="#ffffff",
+                         fg=color, anchor="w").pack(fill="x", padx=10)
+                tk.Label(c, text=sub or " ", font=("PingFang SC", 9), bg="#ffffff",
+                         fg="#94a3b8", anchor="w").pack(fill="x", padx=10, pady=(0, 5))
+
+            for gid, v in stats:
+                pend = (v.get("pending") or [{}])[-1]
+                card("%s 下一期" % v["name"], "%s 期" % (pend.get("period") or "—"),
+                     "#1f3b63",
+                     sub="%s · %s" % ((pend.get("date") or "")[5:] or "待出号", v["draw"]))
+            pend_tickets = sum(len(b.get("tickets") or [])
+                               for _, v in stats for b in (v.get("pending") or []))
+            card("待开奖投入", "¥%.0f" % pend_cost, "#b45309",
+                 sub="%d 注 × 2 元" % pend_tickets)
+            card("已结算", "%d 期" % settled,
+                 sub=("中 %d/%d 注" % (wins, tickets)) if tickets else "暂无已结算")
+            card("累计兑奖", "¥%.2f" % prize,
+                 sub="累计投入 ¥%.0f" % cost)
+            card("累计盈亏", "%+.2f" % pl, pl_color,
+                 sub=("回报率 %+.1f%%" % ((prize / cost - 1) * 100)) if cost else "—")
+
+            for gid, v in stats:
+                for b in reversed(v.get("pending") or []):
+                    for i, t in enumerate(b.get("tickets") or [], 1):
+                        self.tv8.insert("", "end", values=(
+                            v["name"], b.get("period"), (b.get("date") or "")[5:], i,
+                            " ".join(pad(x) for x in t.get("main") or []),
+                            " ".join(pad(x) for x in t.get("sub") or []),
+                            "待开奖", "—"), tags=("wait",))
+
+            rows = []
+            for gid, v in stats:
+                for h in v.get("history") or []:
+                    day = (h.get("date") or "")
+                    rows.append((day, v["name"], 0, (
+                        v["name"], h.get("period"), day[5:], "开",
+                        " ".join(pad(x) for x in h.get("main") or []),
+                        " ".join(pad(x) for x in h.get("sub") or []),
+                        ("中 %d 注" % h["wins"]) if h.get("wins") else "未中",
+                        "%+.0f" % (float(h.get("total") or 0) - float(h.get("cost") or 0))),
+                        "win" if h.get("wins") else "lose"))
+                    for i, t in enumerate(h.get("tickets") or [], 1):
+                        won = int(t.get("rank") or 0) > 0
+                        rows.append((day, v["name"], i, (
+                            v["name"], h.get("period"), day[5:], i,
+                            " ".join(pad(x) for x in t.get("main") or []),
+                            " ".join(pad(x) for x in t.get("sub") or []),
+                            t.get("rank_name") or "未中",
+                            "%+.0f" % (float(t.get("amount") or 0) - 2)),
+                            "win" if won else "lose"))
+            for _d, _n, _i, vals, tag in sorted(rows, key=lambda r: (r[0], r[1], r[2]),
+                                                reverse=True):
+                self.tv8.insert("", "end", values=vals, tags=(tag,))
+
+        def act_lot_open(self, gid):
+            p = REPORT_DIR / self.LOT_REPORT[gid]
+            if not p.exists():
+                messagebox.showinfo(
+                    "彩票模拟", "还没有%s战绩页：%s\n\n先跑一次「从云端拉取」，"
+                    "或等云端定时任务生成。" % (self.LOT_SHORT[gid], p))
+                return
+            open_path(p)
+
         # ---- 今日推荐
         def _on_tab(self, _e=None):
             try:
@@ -4230,6 +4420,8 @@ def run_gui(start_day=None, selftest=False, tab=None):
                     self._recommend(self.current_day())
                 elif self.nb.select() == str(self.sim_tab):
                     self._simbank()
+                elif self.nb.select() == str(self.lot_tab):
+                    self._lottery()
             except Exception:
                 pass
 
