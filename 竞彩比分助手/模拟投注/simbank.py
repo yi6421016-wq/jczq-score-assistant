@@ -162,10 +162,11 @@ def build_pool(day, refresh=True, cutoff=None):
     return pool, source
 
 
-def best_ticket(spec, pool, used, min_edge=0.0):
+def best_ticket(spec, pool, used, min_edge=0.0, diag=None):
     """used 存 (场次, 玩法) 对：同一场可以出现在不同玩法里，但同场同玩法不重复。
 
     ev_floor 是该票型允许让出的最大水位（负值）；概率与赔率门槛仍按原规则。
+    diag 传入字典时记录候选被哪道门槛拦下，供 skip_reason 生成人话原因。
     """
     floor = spec.get("ev_floor", min_edge)
     best = None
@@ -177,12 +178,18 @@ def best_ticket(spec, pool, used, min_edge=0.0):
             if len({m["no"] for m in combo}) < spec["n"]:
                 continue
             if any((m["no"], pl) in used for (pl, _), m in zip(parts, combo)):
+                if diag is not None:
+                    diag["used"] = diag.get("used", 0) + 1
                 continue
             opts = [options_for(pl, m) for (pl, _), m in zip(parts, combo)]
             if any(not o for o in opts):
+                if diag is not None:
+                    diag["noopt"] = diag.get("noopt", 0) + 1
                 continue
             for pick in itertools.product(*opts):
                 if any(o["p"] < mp for o, (_, mp) in zip(pick, parts)):
+                    if diag is not None:
+                        diag.setdefault("p", []).append(min(o["p"] for o in pick))
                     continue
                 O = 1.0
                 P = 1.0
@@ -190,9 +197,13 @@ def best_ticket(spec, pool, used, min_edge=0.0):
                     O *= o["odds"]
                     P *= o["p"]
                 if O < lo or O > spec["hi"]:
+                    if diag is not None:
+                        diag.setdefault("odds", []).append(O)
                     continue
                 ev = P * O - 1.0
                 if ev < floor:
+                    if diag is not None:
+                        diag.setdefault("ev", []).append(ev)
                     continue
                 # 半全场按命中率优先（objective=p），其余玩法仍按 EV 最优。
                 score = P if spec.get("objective") == "p" else ev
@@ -209,7 +220,21 @@ def best_ticket(spec, pool, used, min_edge=0.0):
     return best
 
 
-def write_plan(day, source, bets, status="bet", reason="", voided=None):
+def skip_reason(spec, diag):
+    """票型没出票时给一句带数字的人话原因，用于方案标记与战绩页展示。"""
+    floor = spec.get("ev_floor", 0.0)
+    if diag.get("ev"):
+        return "有候选过了概率与赔率，但最高期望 %+.1f%% 未到地板 %+.0f%%" % (
+            max(diag["ev"]) * 100, floor * 100)
+    if diag.get("odds"):
+        return "候选赔率全部在 %.2f–%.2f 区间外" % (spec["lo"], spec["hi"])
+    if diag.get("p"):
+        thr = spec["parts"][0][1]
+        return "最高把握 %.1f%%，低于门槛 %.0f%%" % (max(diag["p"]) * 100, thr * 100)
+    return "没有开售单关的可用场次（或该玩法已被前面的票占用）"
+
+
+def write_plan(day, source, bets, status="bet", reason="", voided=None, skipped=None):
     SIM.mkdir(parents=True, exist_ok=True)
     plan_file = SIM / ("方案_%s.json" % day)
     payload = {"day": day, "source": source, "budget": BUDGET,
@@ -218,8 +243,38 @@ def write_plan(day, source, bets, status="bet", reason="", voided=None):
         payload["reason"] = reason
     if voided is not None:
         payload["voided"] = voided
+    if skipped is not None:
+        payload["skipped"] = skipped
     plan_file.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
     return plan_file
+
+
+def _refresh_skips(day, mine):
+    """当日已有票时，按缓存池重算未出票票型的跳过原因并写回方案，供战绩页展示。"""
+    done = {b["id"].rsplit("-", 1)[-1] for b in mine if b.get("status") != "作废"}
+    try:
+        pool, _ = build_pool(day, refresh=False)
+    except Exception:
+        return
+    used = {(l["no"], l["play"]) for b in mine if b.get("status") != "作废" for l in b["legs"]}
+    skips = []
+    for tid in ORDER:
+        if tid in done:
+            continue
+        spec = next(t for t in TICKETS if t["id"] == tid)
+        diag = {}
+        if best_ticket(spec, pool, used, diag=diag) is None:
+            skips.append({"id": tid, "play": spec["play"], "reason": skip_reason(spec, diag)})
+    plan_path = SIM / ("方案_%s.json" % day)
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if plan.get("skipped"):
+        # 出票当时已记录过原因，保留它，不被后来的缓存数据改写。
+        return
+    plan["skipped"] = skips
+    plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def cmd_plan(args):
@@ -229,6 +284,7 @@ def cmd_plan(args):
     mine = [b for b in bets if b.get("day") == day]
     if mine and not args.force:
         log("%s 已有 %d 注记录，跳过（--force 可重出）" % (day, len(mine)))
+        _refresh_skips(day, mine)
         cmd_report(argparse.Namespace(quiet=True))
         return 0
     settled_mine = [b for b in mine if b.get("status") in ("中", "未中")]
@@ -251,13 +307,16 @@ def cmd_plan(args):
         write_plan(day, source, [], status="no_bet", reason=reason)
         cmd_report(argparse.Namespace(quiet=True))
         return 0
-    used, out = set(), []
+    used, out, skips = set(), [], []
     stamp = day.replace("-", "")
     for tid in ORDER:
         spec = next(t for t in TICKETS if t["id"] == tid)
-        got = best_ticket(spec, pool, used)
+        diag = {}
+        got = best_ticket(spec, pool, used, diag=diag)
         if not got:
-            log("%s 凑不出符合条件的组合" % tid)
+            reason = skip_reason(spec, diag)
+            log("%s 跳过：%s" % (tid, reason))
+            skips.append({"id": tid, "play": spec["play"], "reason": reason})
             continue
         used |= {(o["no"], o["play"]) for o in got["legs"]}
         mmap = {m["no"]: m for m in pool}
@@ -283,14 +342,14 @@ def cmd_plan(args):
             bet["backfill"] = True
         out.append(bet)
     if not out:
-        reason = "没有同时满足单关资格、概率与正期望条件的组合，今天不出票"
+        reason = "今日各票型均未过门槛（正常过滤，非系统故障），不出票"
         log(reason)
-        write_plan(day, source, [], status="no_bet", reason=reason)
+        write_plan(day, source, [], status="no_bet", reason=reason, skipped=skips)
         cmd_report(argparse.Namespace(quiet=True))
         return 0
     bets = [b for b in bets if b.get("day") != day] + out
     save_ledger(bets)
-    write_plan(day, source, out)
+    write_plan(day, source, out, skipped=skips)
     total = sum(b["stake"] for b in out)
     log("%s 出票 %d 注，合计 %.0f 元（%s）" % (day, len(out), total, source))
     cmd_report(argparse.Namespace(quiet=True))
@@ -312,12 +371,16 @@ def cmd_audit(args):
     voided = [b for b in day_bets if b.get("status") == "作废"]
     plan_path = SIM / ("方案_%s.json" % day)
     source = "单关资格审计"
+    skipped = None
     if plan_path.exists():
         try:
-            source = json.loads(plan_path.read_text(encoding="utf-8")).get("source", source)
+            old = json.loads(plan_path.read_text(encoding="utf-8"))
+            source = old.get("source", source)
+            skipped = old.get("skipped")
         except (OSError, ValueError):
             pass
-    write_plan(day, source, active, status="bet" if active else "no_bet", voided=voided)
+    write_plan(day, source, active, status="bet" if active else "no_bet", voided=voided,
+               skipped=skipped)
     cmd_report(argparse.Namespace(quiet=True))
     log("%s 单关审计：作废 %d 注，保留 %d 注" % (day, len(voided), len(active)))
     return 0
@@ -522,12 +585,24 @@ def cmd_report(args):
             return ('<div class="note">作废原因：%s</div>' % b.get("void_reason", "不具备单关资格")) + card
         return card
 
+    def read_plan(d):
+        p = SIM / ("方案_%s.json" % d)
+        if p.exists():
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return {}
+        return {}
+
     today = datetime.now().strftime("%Y-%m-%d")
+    plan = read_plan(today)
     todays = [b for b in sorted(bets, key=lambda x: x.get("created", "")) if b.get("day") == today]
-    if not todays and bets:
+    if not todays and bets and plan.get("status") != "no_bet":
         latest = max(b["day"] for b in bets)
         todays = [b for b in sorted(bets, key=lambda x: x.get("created", "")) if b.get("day") == latest]
         today = latest
+        plan = read_plan(today)
+    skips = plan.get("skipped") or []
 
     # 余额曲线（按已结算日累计盈亏）
     curve = []
@@ -615,6 +690,24 @@ def cmd_report(args):
         auto_txt = "云端还没回写过台账：%s · %s" % (JOB, SCHEDULE)
         auto_cls = "warn"
 
+    def skip_line(s):
+        return "%s %s：%s" % (s.get("id", ""), s.get("play", ""), s.get("reason", ""))
+
+    if not todays:
+        if plan.get("status") == "no_bet" or skips:
+            detail = "；".join(skip_line(s) for s in skips) or plan.get("reason", "")
+            today_cards = ('<div class="skipbig"><b>今日无合格票</b>'
+                           '（正常过滤，非系统故障，明天照常出票）'
+                           '<div class="skipdetail">%s</div></div>' % detail)
+        else:
+            today_cards = '<div class="empty">今天还没有出票。</div>'
+    else:
+        today_cards = "".join(ticket_card(b) for b in todays)
+        if skips:
+            today_cards += '<div class="skipbox">今日跳过：%s</div>' % "；".join(
+                "%s %s —— %s" % (s.get("id", ""), s.get("play", ""), s.get("reason", ""))
+                for s in skips)
+
     doc = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>模拟投注战绩</title><style>
@@ -648,6 +741,12 @@ tr:last-child td{border-bottom:none}
 .bar i{display:block;height:100%%;background:#2f6fed}
 .note{background:#fff;border:1px solid #e8eaee;border-left:3px solid #f0a020;border-radius:8px;
 padding:12px 16px;color:#4e5969;font-size:12.5px;margin-top:14px}
+.skipbig{background:#fff8e6;border:1px solid #f5d78e;border-left:4px solid #f0a020;border-radius:10px;
+padding:14px 18px;margin:12px 0;color:#5f6670;font-size:13.5px}
+.skipbig b{color:#b26a00;font-size:15px}
+.skipdetail{margin-top:6px;font-size:12.5px;color:#4e5969;line-height:1.8}
+.skipbox{background:#fafbfc;border:1px dashed #d5d8dd;border-radius:8px;padding:10px 14px;
+margin-top:10px;font-size:12.5px;color:#86909c;line-height:1.8}
 .empty{color:#86909c;padding:14px 0}
 .auto{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:12.5px;
 border:1px solid #e8eaee;background:#fff;color:#1d2129}
@@ -700,7 +799,7 @@ footer{color:#a9aeb8;font-size:12px;margin-top:26px}
         "pendamt": sum(float(b.get("stake") or 0) for b in pending),
         "curve": ('<h2>余额曲线</h2>' + svg) if svg else "",
         "today": today,
-        "today_cards": "".join(ticket_card(b) for b in todays) or '<div class="empty">今天还没有出票。</div>',
+        "today_cards": today_cards,
         "settle_rows": settle_rows,
         "settle_empty": "" if settle_rows else '<tr><td colspan="7" class="empty">还没有已结算的票，明早 10:40 自动兑奖。</td></tr>',
         "day_rows": day_rows or '<tr><td colspan="6" class="empty">暂无记录</td></tr>',
