@@ -1,0 +1,264 @@
+{
+  "id": "dlt",
+  "display": {
+    "name": "超级大乐透",
+    "short": "大乐透",
+    "org": "体彩",
+    "rules_line": "前区 35 选 5，后区 12 选 2，每注 2 元",
+    "app_title": "超级大乐透 · 号码模拟器",
+    "csv_prefix": "大乐透号码"
+  },
+  "zones": [
+    {
+      "key": "main",
+      "label": "前区",
+      "max": 35,
+      "pick": 5,
+      "legacy_keys": [
+        "front",
+        "f"
+      ],
+      "csv_cols": [
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5"
+      ],
+      "grid_cols": 7
+    },
+    {
+      "key": "sub",
+      "label": "后区",
+      "max": 12,
+      "pick": 2,
+      "legacy_keys": [
+        "back",
+        "b"
+      ],
+      "csv_cols": [
+        "b1",
+        "b2"
+      ],
+      "grid_cols": 6,
+      "filter": {
+        "sum_min": 4,
+        "sum_max": 18,
+        "distinct": true
+      }
+    }
+  ],
+  "source": {
+    "path": "dlt",
+    "row_min_tds": 16,
+    "date_col": 15,
+    "cols": {
+      "main": [
+        2,
+        7
+      ],
+      "sub": [
+        7,
+        9
+      ],
+      "sub_single": false,
+      "sales": 9,
+      "first_winners": 10,
+      "first_prize": 11,
+      "second_winners": 12,
+      "second_prize": 13,
+      "pool": 14
+    }
+  },
+  "ranks": [
+    {
+      "rank": 1,
+      "name": "一等奖",
+      "prize": null,
+      "conditions": [
+        [
+          5,
+          2
+        ]
+      ]
+    },
+    {
+      "rank": 2,
+      "name": "二等奖",
+      "prize": null,
+      "conditions": [
+        [
+          5,
+          1
+        ]
+      ]
+    },
+    {
+      "rank": 3,
+      "name": "三等奖",
+      "prize": 10000,
+      "conditions": [
+        [
+          5,
+          0
+        ]
+      ]
+    },
+    {
+      "rank": 4,
+      "name": "四等奖",
+      "prize": 3000,
+      "conditions": [
+        [
+          4,
+          2
+        ]
+      ]
+    },
+    {
+      "rank": 5,
+      "name": "五等奖",
+      "prize": 300,
+      "conditions": [
+        [
+          4,
+          1
+        ]
+      ]
+    },
+    {
+      "rank": 6,
+      "name": "六等奖",
+      "prize": 200,
+      "conditions": [
+        [
+          3,
+          2
+        ]
+      ]
+    },
+    {
+      "rank": 7,
+      "name": "七等奖",
+      "prize": 100,
+      "conditions": [
+        [
+          4,
+          0
+        ]
+      ]
+    },
+    {
+      "rank": 8,
+      "name": "八等奖",
+      "prize": 15,
+      "conditions": [
+        [
+          3,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    },
+    {
+      "rank": 9,
+      "name": "九等奖",
+      "prize": 5,
+      "conditions": [
+        [
+          3,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ]
+    }
+  ],
+  "floating_fallback": {
+    "first": 5000000,
+    "second": 150000
+  },
+  "prize_avg_fallback": {
+    "first": 7000000,
+    "second": 200000
+  },
+  "stats": {
+    "big_small_split": 18,
+    "zone_bounds": [
+      [
+        1,
+        12
+      ],
+      [
+        13,
+        24
+      ],
+      [
+        25,
+        35
+      ]
+    ],
+    "hot_top": 5,
+    "sub_hot_top": 3
+  },
+  "filters": {
+    "odd_allowed": [
+      2,
+      3
+    ],
+    "span_min": 14,
+    "span_max": 33,
+    "adjacent_reject_above": 2,
+    "zone_cell_reject_at": 4,
+    "prev_overlap_reject_above": 1,
+    "group_overlap_reject_at": 4
+  },
+  "schedule": {
+    "weekdays": [
+      0,
+      2,
+      5
+    ],
+    "draw_clock": "20:30",
+    "sales_close": "20:00",
+    "launch_agent": "com.qoder.daletou.sync",
+    "port": 8765,
+    "server_version": "DaletouLocal/1.0"
+  },
+  "files": {
+    "history_csv": "dlt_history.csv",
+    "app_html": "大乐透模拟器.html"
+  },
+  "style": {
+    "css_red": "#d7263d",
+    "css_red_dark": "#a8172b",
+    "main_rgb": [
+      176,
+      26,
+      46
+    ],
+    "hero_accent": "rgba(215,38,61,.38)",
+    "main_ball": [
+      "#ef4a5e",
+      "#b01a2e"
+    ],
+    "sub_ball": [
+      "#4b8dff",
+      "#1457bd"
+    ],
+    "ball_flex": "320px"
+  }
+}

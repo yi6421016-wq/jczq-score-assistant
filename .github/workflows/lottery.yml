@@ -1,0 +1,29 @@
+name: 彩票模拟
+# 北京时间：12:30 出号；22:10 / 22:40 兑奖；次日 09:10 补更
+on:
+  schedule:
+    - cron: "30 4 * * *"
+    - cron: "10 14 * * *"
+    - cron: "40 14 * * *"
+    - cron: "10 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: jczq-state
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/pipeline
+        with:
+          mode: lottery

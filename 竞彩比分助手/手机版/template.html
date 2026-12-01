@@ -291,6 +291,36 @@
   }
   .empty b{display:block;font-size:14px;color:var(--sub);margin-bottom:4px}
 
+  /* 彩票模拟 */
+  .lgame{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:13px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(16,24,40,.03)}
+  .lghead{display:flex;align-items:baseline;gap:8px}
+  .lghead h3{margin:0;font-size:15px;font-weight:800}
+  .lgorg{background:var(--brandbg);color:var(--brand);font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px}
+  .lgnote{font-size:10.5px;color:var(--dim);margin:2px 0 8px}
+  .lnext{display:flex;align-items:baseline;gap:8px;font-size:11px;color:var(--sub);margin:6px 0 2px}
+  .lnext b{color:var(--ink);font-size:12px}
+  .lticket{display:flex;align-items:center;gap:4px;padding:6px 0;border-top:1px dashed var(--line2);flex-wrap:wrap}
+  .lticket:first-of-type{border-top:0}
+  .lnum{width:15px;color:var(--dim);font-size:10.5px;font-variant-numeric:tabular-nums;flex:none}
+  .lball{min-width:25px;height:25px;padding:0 3px;border-radius:50%;display:inline-flex;align-items:center;
+    justify-content:center;font-size:11.5px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+  .lball.red{background:linear-gradient(180deg,#ef4a5e,#a8172b)}
+  .lball.blue{background:linear-gradient(180deg,#4b8dff,#1457bd);margin-left:3px}
+  .lball.hit{box-shadow:0 0 0 2px #0E7A4F}
+  .lprize{margin-left:auto;font-size:11px;font-weight:800;color:var(--pos);white-space:nowrap}
+  .lprize.none{color:var(--dim);font-weight:600}
+  .lprize small{display:block;font-size:9.5px;font-weight:600;color:var(--sub);text-align:right}
+  .lkpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px}
+  .lkpi{background:#F8FAF9;border:1px solid var(--line2);border-radius:10px;padding:7px 8px}
+  .lkpi em{font-style:normal;display:block;font-size:9.5px;color:var(--dim)}
+  .lkpi b{display:block;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+  .lkpi b.pos{color:var(--pos)} .lkpi b.neg{color:var(--neg)}
+  .lrow{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line2);
+    font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .lrow b{color:var(--ink)}
+  .lrow .lpl{margin-left:auto;font-weight:800}
+
   /* 底部导航 */
   .tabbar{
     position:fixed;left:0;right:0;bottom:0;z-index:40;
@@ -356,12 +386,13 @@ const TABS = [
   ["today","今日",'<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9h18M8 2.8v3.4M16 2.8v3.4"/>'],
   ["sim","模拟投注",'<path d="M4 8.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z"/><path d="M4 15.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 4v16"/>'],
   ["record","战绩",'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
+  ["lottery","彩票",'<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M12 8.9l1.1 2.2 2.4.35-1.75 1.7.4 2.4-2.15-1.15-2.15 1.15.4-2.4-1.75-1.7 2.4-.35z"/>'],
   ["radar","雷达",'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-5"/><circle cx="12" cy="12" r="1"/>']
 ];
 
 let S = null;
 let tab = (location.hash || "").replace("#","") || "today";
-if (!["today","sim","record","radar"].includes(tab)) tab = "today";
+if (!["today","sim","record","lottery","radar"].includes(tab)) tab = "today";
 let curDay = null;
 let radarDay = null;
 let expanded = new Set();
@@ -719,6 +750,85 @@ function viewRadar(){
     </div>`;
 }
 
+/* ---------- 彩票模拟 ---------- */
+function viewLottery(){
+  const L = S.lottery || {};
+  const keys = ["ssq","dlt"].filter(k => L[k]);
+  if (!keys.length) return `<div class="empty"><b>暂无彩票台账</b>云端出号后会自动同步到这里。</div>`;
+  const pad = n => String(n).padStart(2, "0");
+  const plTxt = x => Math.abs(x || 0) < 0.005 ? "¥0" : sgn(x, 1);
+  const ball = (n, cls, hit) => `<span class="lball ${cls}${hit ? " hit" : ""}">${pad(n)}</span>`;
+  const ticketsHtml = (tickets, draw) => tickets.map((t, i) => {
+    const mset = draw ? new Set(draw.main) : null;
+    const sset = draw ? new Set(draw.sub) : null;
+    const balls = t.main.map(x => ball(x, "red", mset && mset.has(x))).join("") +
+      t.sub.map(x => ball(x, "blue", sset && sset.has(x))).join("");
+    let right = `<span class="lprize none">待开奖</span>`;
+    if (draw && t.rank != null) {
+      right = t.rank > 0
+        ? `<span class="lprize">+¥${money(t.amount)}<small>${esc(t.rank_name || "")} · ${t.main_hit}+${t.sub_hit}</small></span>`
+        : `<span class="lprize none">未中 · ${t.main_hit}+${t.sub_hit}</span>`;
+    }
+    return `<div class="lticket"><span class="lnum">${i + 1}</span>${balls}${right}</div>`;
+  }).join("");
+
+  const gameHtml = g => {
+    const d = L[g], st = d.stats || {};
+    const pend = (d.pending || []).slice(-1)[0];
+    const last = (d.history || [])[0];
+    const older = (d.history || []).slice(1, 6);
+    const pl = st.profit || 0;
+    const pendHtml = pend ? `
+      <div class="lnext">下一期 <b>${pend.period} 期</b><span>${shortDay(pend.date)} ${week(pend.date)} 开奖 · ${pend.tickets.length} 注 × 2 元</span></div>
+      ${ticketsHtml(pend.tickets, null)}` :
+      `<div class="lnext"><b>暂无待开奖批次</b><span>云端会在下期开奖前自动出号</span></div>`;
+    const lastHtml = last ? `
+      <div class="lnext" style="margin-top:12px">最近开奖 <b>${last.period} 期</b><span>${shortDay(last.date)} ${week(last.date)}</span></div>
+      <div class="lticket" style="border-top:0;padding-top:2px">
+        <span class="lnum">开</span>${ballList(last.main, "red", last.sub)}
+        <span class="lprize none">${last.wins ? "中 " + last.wins + " 注" : "未中"}</span>
+      </div>
+      ${ticketsHtml(last.tickets || [], last)}
+      <div class="lrow"><b>本期</b> 投入 ¥${money(last.cost)} · 兑奖 ¥${money(last.total)}<span class="lpl ${last.total - last.cost >= 0 ? "pos" : "neg"}">${plTxt(last.total - last.cost)}</span></div>` :
+      `<div class="empty" style="padding:16px 6px;margin-top:10px"><b>还没有已开奖记录</b>首期开奖后自动兑奖。</div>`;
+    const olderHtml = older.length ? older.map(h => `
+      <div class="lrow"><b>${h.period}</b> 期 · ${shortDay(h.date)}
+        <span>${h.wins ? esc(h.best_name) + " · 中 " + h.wins + " 注" : "未中"}</span>
+        <span class="lpl ${h.total - h.cost >= 0 ? "pos" : "neg"}">${plTxt(h.total - h.cost)}</span></div>`).join("") : "";
+    const bestTxt = st.best_name ? st.best_name : "—";
+    return `
+      <div class="lgame">
+        <div class="lghead"><h3>${esc(d.name)}</h3><span class="lgorg">${esc(d.org)}</span></div>
+        <div class="lgnote">${esc(d.rule)} · ${esc(d.draw)}</div>
+        ${pendHtml}
+        ${lastHtml}
+        <div class="lkpis">
+          <div class="lkpi"><em>已结算</em><b>${st.settled || 0} 期</b></div>
+          <div class="lkpi"><em>中奖注数</em><b>${st.wins || 0}/${st.tickets || 0}</b></div>
+          <div class="lkpi"><em>最高奖级</em><b>${esc(bestTxt)}</b></div>
+          <div class="lkpi"><em>累计投入</em><b>¥${money(st.cost)}</b></div>
+          <div class="lkpi"><em>累计兑奖</em><b>¥${money(st.prize)}</b></div>
+          <div class="lkpi"><em>累计盈亏</em><b class="${pl >= 0 ? "pos" : "neg"}">${plTxt(pl)}</b></div>
+        </div>
+        ${olderHtml ? `<div class="lnext" style="margin-top:12px">历史开奖</div>${olderHtml}` : ""}
+      </div>`;
+  };
+  return `
+    <div class="section-title" style="margin-top:2px"><h2>彩票模拟</h2><span>每期 5 注 · 自动兑奖</span></div>
+    ${keys.map(gameHtml).join("")}
+    <div class="note">
+      <b>口径：</b>双色球每周二、四、日，大乐透每周一、三、六，每期自动生成 5 注（每注 2 元，共 10 元），
+      开奖后按官方奖级自动比对并记录兑奖金额；一、二等奖按当期公告奖金，无人中奖时用历史均值估算并标注。
+      号码与奖金只做数据模拟，不代下单，不构成投注建议。
+    </div>`;
+}
+
+function ballList(main, cls, sub){
+  const pad = n => String(n).padStart(2, "0");
+  return main.map(x => `<span class="lball red">${pad(x)}</span>`).join("") +
+    sub.map(x => `<span class="lball blue">${pad(x)}</span>`).join("");
+}
+
 function render(){
   const v = document.getElementById("view");
   if (!S){
@@ -728,6 +838,7 @@ function render(){
   if (tab === "today") v.innerHTML = viewToday();
   else if (tab === "sim") v.innerHTML = viewSim();
   else if (tab === "record") v.innerHTML = viewRecord();
+  else if (tab === "lottery") v.innerHTML = viewLottery();
   else v.innerHTML = viewRadar();
   renderTabs();
   const offlineEl = document.getElementById("offline");

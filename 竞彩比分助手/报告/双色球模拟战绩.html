@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双色球推荐战绩 · 自动结算</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--red:#c61e3a;--blue:#4b8dff;--ink:#171a22;--muted:#6b7285;--line:#e6e9f1;
+  --bg:#f4f5f9;--card:#fff;--green:#0f8a4a}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--ink);line-height:1.6;-webkit-font-smoothing:antialiased}
+.hero{background:radial-gradient(900px 340px at 8% -20%,rgba(198,30,58,.40),transparent 60%),
+  radial-gradient(760px 320px at 96% 0%,rgba(75, 141, 255,.30),transparent 62%),
+  linear-gradient(135deg,#11141c,#1b2030 58%,#2b1019);color:#fff;padding:38px 22px 58px}
+.hero-inner{max-width:1080px;margin:0 auto}
+.badge{display:inline-block;font-size:11px;letter-spacing:.12em;padding:4px 11px;border-radius:999px;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);color:#ffd9df;margin-bottom:13px}
+h1{font-size:clamp(24px,3.2vw,34px);font-weight:800;letter-spacing:-.01em}
+h1 span{color:#ff5a70}
+.sub{color:#aab1c4;font-size:12.5px;margin-top:7px}
+main{max-width:1080px;margin:0 auto;padding:0 22px 54px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;
+  margin-top:-30px;position:relative;z-index:2}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;
+  box-shadow:0 12px 30px rgba(18,22,36,.08)}
+.card .lab{font-size:10.5px;color:var(--muted);letter-spacing:.04em}
+.card .val{font-size:20px;font-weight:800;margin-top:3px;letter-spacing:-.01em}
+.card .sub2{font-size:10.5px;color:#9aa0b2;margin-top:1px}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.note{margin-top:16px;background:#eef4ff;border:1px solid #d9e5ff;color:#324a78;padding:11px 14px;
+  border-radius:11px;font-size:12.5px}
+.warn{margin-top:10px;background:#fff7e8;border:1px solid #f3dfb6;color:#7a5a16;padding:11px 14px;
+  border-radius:11px;font-size:12.5px}
+.section{margin-top:28px}
+.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:11px}
+.section-head h2{font-size:18px}
+.section-head p{font-size:11.5px;color:var(--muted);margin-top:2px}
+.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12.3px;min-width:760px}
+th{text-align:left;font-size:10.4px;color:#8a90a2;letter-spacing:.04em;padding:10px 13px;
+  border-bottom:1px solid var(--line);font-weight:700;white-space:nowrap}
+td{padding:9px 13px;border-bottom:1px solid #f0f1f6;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+td.num{text-align:right;font-variant-numeric:tabular-nums;color:#5b6276}
+code{font-size:10.8px;color:#6b7285;background:#f4f5f9;padding:2px 6px;border-radius:5px}
+.ball{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;
+  font-weight:800;font-size:10.5px;margin-right:2px}
+.ball.main{background:linear-gradient(145deg,#ef4a5e,#a8172b)}
+.ball.sub{background:linear-gradient(145deg,#4b8dff,#1457bd)}
+.sep{color:#b6bccb;font-weight:700;padding:0 2px}
+.tag{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.tag.pending{background:#eef1f8;color:#5b6276}
+.tag.settled{background:#e7f6ee;color:#0f7a43}
+.tag.late{background:#fff1df;color:#98601a}
+.tag.win{background:#fdebee;color:#98142c}
+.muted{color:#9aa0b2}
+.empty{padding:26px;text-align:center;color:#9aa0b2;font-size:12.5px}
+footer{margin-top:30px;border-top:1px solid var(--line);padding-top:15px;font-size:11px;color:#8a90a2}
+footer p+p{margin-top:5px}
+@media (max-width:760px){.hero{padding:30px 18px 50px}main{padding:0 16px 44px}.cards{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="hero-inner">
+  <div class="badge">自动结算 · 仅用于数据模拟</div>
+  <h1>双色球 <span>推荐战绩台账</span></h1>
+  <p class="sub">最近开奖：26137 期 · 2026-11-29 · 02 07 09 12 18 29 + 12　·　下一期：26138 期（2026-12-01）　·　更新于 2026-12-01 15:51:53</p>
+</div></header>
+<main>
+  <div class="cards">
+    <div class="card"><div class="lab">已结算批次</div><div class="val">0</div>
+      <div class="sub2">待开奖 1 批 · 补录 0 批</div></div>
+    <div class="card"><div class="lab">已结算投入</div><div class="val">¥0</div>
+      <div class="sub2">0 注 × 2 元</div></div>
+    <div class="card"><div class="lab">累计奖金</div><div class="val">¥0</div>
+      <div class="sub2">返奖率 0.0%</div></div>
+    <div class="card"><div class="lab">净收益</div><div class="val ">¥0</div>
+      <div class="sub2">奖金 − 投入</div></div>
+    <div class="card"><div class="lab">中奖注数</div><div class="val">0 / 0</div>
+      <div class="sub2">命中率 0.00%</div></div>
+    <div class="card"><div class="lab">最高奖级</div><div class="val">暂无</div>
+      <div class="sub2">待开奖投入 ¥10</div></div>
+  </div>
+  <div class="note">结算规则：每注按 2 元计；固定奖用规格里的奖级金额（三等奖 3000 元、四等奖 200 元、五等奖 10 元、六等奖 5 元）；一等奖、二等奖用当期开奖公告的单注奖金，若当期该奖级无人中则按历史均值估算并在明细里标注。统计只包含开奖前登记的有效批次。</div>
+  
+  <section class="section">
+    <div class="section-head"><div><h2>待开奖批次</h2>
+      <p>开奖数据更新后会自动比对，无需手动操作。</p></div></div>
+    <div class="tablewrap"><table><thead><tr><th>批次</th><th>目标期</th><th class="num">组数</th><th class="num">投入</th><th class="num">中奖</th><th class="num">奖金</th><th class="num">盈亏</th><th>最高奖级</th><th>状态</th></tr></thead><tbody><tr><td><code>26138-20261201154855-ebd6</code><div class="muted" style="font-size:10.5px">2026-12-01 15:48:55</div></td><td>26138<div class="muted" style="font-size:10.5px">2026-12-01</div></td><td class="num">5</td><td class="num">¥10</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="muted">—</td><td><span class="tag pending">待开奖</span></td></tr></tbody></table></div>
+  </section>
+  <section class="section">
+    <div class="section-head"><div><h2>已结算批次</h2>
+      <p>最近 0 批 · 点击模拟器里的“刷新战绩”可重新载入。</p></div></div>
+    <div class="tablewrap"><table><thead><tr><th>批次</th><th>目标期</th><th class="num">组数</th><th class="num">投入</th><th class="num">中奖</th><th class="num">奖金</th><th class="num">盈亏</th><th>最高奖级</th><th>状态</th></tr></thead><tbody><tr><td colspan="9" class="empty">还没有已结算批次。开奖后会自动比对。</td></tr></tbody></table></div>
+  </section>
+  <section class="section">
+    <div class="section-head"><div><h2>逐注明细</h2>
+      <p>展示最近 0 注（最多 400 注）。</p></div></div>
+    <div class="tablewrap"><table><thead><tr><th>批次</th><th>开奖期</th><th class="num">组</th>
+      <th>号码（红球 + 蓝球）</th><th>命中</th><th>奖级</th><th class="num">奖金</th><th>备注</th></tr></thead>
+      <tbody><tr><td colspan="8" class="empty">暂无已结算明细。</td></tr></tbody></table></div>
+  </section>
+  <footer>
+    <p><b>说明</b>：双色球单注头奖概率恒为 1/17,721,088，
+      命中任意奖 6.7095%。按本页历史公告均值推算，单注期望奖金 1.11 元
+      （固定奖部分 0.49 元），对应理论返奖率约 55.6%，
+      长期波动很大。</p>
+    <p>本页面仅用于数据统计与程序演示，不构成任何购彩建议。理性购彩，未成年人不得购彩。</p>
+    <p>生成工具：lottery_sim.py --game ssq</p>
+  </footer>
+</main>
+</body>
+</html>

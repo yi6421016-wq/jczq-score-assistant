@@ -7,3 +7,12 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# 彩票模拟：只保留历史与台账，抓取缓存/日志/大页面不提交
+竞彩比分助手/彩票模拟/runtime/*/data/raw_500.html
+竞彩比分助手/彩票模拟/runtime/*/data/*.lock
+竞彩比分助手/彩票模拟/runtime/*/logs/
+竞彩比分助手/彩票模拟/runtime/*/*模拟器.html
+竞彩比分助手/彩票模拟/runtime/*/启动模拟器.command
+竞彩比分助手/彩票模拟/runtime/*/output/report.html
+竞彩比分助手/彩票模拟/runtime/*/output/recommendations.csv

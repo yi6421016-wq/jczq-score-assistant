@@ -250,6 +250,19 @@ def load_ledger():
     return trimmed, stats
 
 
+def load_lottery():
+    sim = BASE / "彩票模拟"
+    if not (sim / "彩票云端.py").exists():
+        return {}
+    sys.path.insert(0, str(sim))
+    try:
+        import 彩票云端 as lc
+        return {g: lc.summary(g) for g in ("ssq", "dlt")}
+    except Exception as e:
+        print("彩票台账读取失败：%s" % e, file=sys.stderr)
+        return {}
+
+
 def load_radar():
     out = {}
     files = []
@@ -377,6 +390,7 @@ def build(quiet: bool = False) -> dict:
     stats["plays"], window_days = compute_plays(days)
     stats["window_days"] = window_days
     radar = load_radar()
+    lottery = load_lottery()
     backtest = load_backtest()
     today = days[0]["day"] if days else datetime.now().strftime("%Y-%m-%d")
     data = {
@@ -387,6 +401,7 @@ def build(quiet: bool = False) -> dict:
         "auto": auto,
         "stats": stats,
         "radar": radar,
+        "lottery": lottery,
         "backtest": backtest,
         "meta": {
             "matches": backtest.get("n"),
@@ -434,6 +449,7 @@ def build(quiet: bool = False) -> dict:
         "pending": stats["pending_n"],
         "profit": stats["profit"],
         "radar_days": len(radar),
+        "lottery_games": len(lottery),
         "size_kb": round(len(payload.encode("utf-8")) / 1024, 1),
     }
     if not quiet:

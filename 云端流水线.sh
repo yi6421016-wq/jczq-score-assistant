@@ -14,8 +14,10 @@ MODE="${1:---daily}"
 APP="$JCZQ_HOME/模拟投注/jczq_app.py"
 
 # 刷新 football-data 当季赛果（历史赛季缺文件才补）；失败不阻断
-PYTHONPATH="$JCZQ_HOME/新版/代码" python -m jczq_pro.data.external \
-  || echo "外部数据刷新失败，用本地已有文件继续"
+if [ "$MODE" != "lottery" ]; then
+  PYTHONPATH="$JCZQ_HOME/新版/代码" python -m jczq_pro.data.external \
+    || echo "外部数据刷新失败，用本地已有文件继续"
+fi
 
 # 四模型版运行时配置（含本机 python 路径，不提交）
 mkdir -p "$JCZQ_HOME/新版"
@@ -49,6 +51,9 @@ case "$MODE" in
   backtest)
     python "$APP" --backfill && python "$APP" --backtest; rc=$?
     python "$APP" --pro-backtest
+    ;;
+  lottery)
+    python "$JCZQ_HOME/彩票模拟/彩票云端.py" tick; rc=$?
     ;;
   *)
     echo "未知模式 $MODE"; exit 2
