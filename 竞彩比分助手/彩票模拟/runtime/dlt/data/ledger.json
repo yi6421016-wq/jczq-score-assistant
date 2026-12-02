@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-02 20:41:05",
+  "updated_at": "2026-12-03 06:41:15",
   "batches": [
     {
       "id": "26138-20261201154857-4697",
@@ -11,7 +11,7 @@
       "seed": "26138",
       "target_period": 26138,
       "target_date": "2026-12-02",
-      "status": "pending",
+      "status": "settled",
       "late": false,
       "tickets": [
         {
@@ -79,7 +79,126 @@
             12
           ]
         }
-      ]
+      ],
+      "settled": {
+        "period": 26138,
+        "date": "2026-12-02",
+        "main": [
+          5,
+          6,
+          8,
+          17,
+          19
+        ],
+        "sub": [
+          6,
+          8
+        ],
+        "first_prize": 2808988,
+        "second_prize": 46274,
+        "cost": 10,
+        "total": 0.0,
+        "wins": 0,
+        "best_rank": 0,
+        "estimated": false,
+        "prizes": [
+          {
+            "no": 1,
+            "main": [
+              4,
+              5,
+              18,
+              29,
+              30
+            ],
+            "sub": [
+              4,
+              10
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 2,
+            "main": [
+              7,
+              12,
+              21,
+              22,
+              30
+            ],
+            "sub": [
+              4,
+              7
+            ],
+            "main_hit": 0,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 3,
+            "main": [
+              5,
+              7,
+              18,
+              20,
+              26
+            ],
+            "sub": [
+              6,
+              7
+            ],
+            "main_hit": 1,
+            "sub_hit": 1,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 4,
+            "main": [
+              3,
+              8,
+              22,
+              25,
+              33
+            ],
+            "sub": [
+              3,
+              9
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 5,
+            "main": [
+              6,
+              9,
+              12,
+              24,
+              35
+            ],
+            "sub": [
+              2,
+              12
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          }
+        ]
+      }
     },
     {
       "id": "26139-20261202202734-bb82",
