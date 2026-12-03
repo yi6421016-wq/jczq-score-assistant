@@ -1,0 +1,31 @@
+{
+ "date": "2026-12-03",
+ "captured_at": "2026-12-03 11:13:52",
+ "source": "500.com",
+ "matches": [
+  {
+   "no": "周四001",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周四002",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周四003",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  }
+ ]
+}
