@@ -1,0 +1,13 @@
+{
+ "date": "2026-12-03",
+ "generated_at": "2026-12-03 10:27:21",
+ "mode": "shadow",
+ "bankroll": 1000.0,
+ "min_edge": 0.05,
+ "daily_limit": 50.0,
+ "max_ticket": 10.0,
+ "status": "no_bet",
+ "bets": [],
+ "total_stake": 0,
+ "note": "仅影子计划；未写入台账、未涉及真实资金。"
+}
