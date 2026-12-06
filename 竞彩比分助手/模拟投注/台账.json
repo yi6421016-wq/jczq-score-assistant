@@ -3729,17 +3729,17 @@
     "odds": 5.0,
     "kickoff": "2026-12-06 02:00",
     "score_pred": "0-2",
-    "score": "",
-    "hit": null
+    "score": "2:2",
+    "hit": false
    }
   ],
   "odds": 5.0,
   "p": 0.1502,
   "stake": 20.0,
   "ev": -0.249,
-  "status": "待结算",
+  "status": "未中",
   "payout": 0.0,
-  "settled": ""
+  "settled": "2026-12-06 11:25:14"
  },
  {
   "id": "M20261205-N2",
@@ -3760,17 +3760,17 @@
     "odds": 3.35,
     "kickoff": "2026-12-06 02:00",
     "score_pred": "0-2",
-    "score": "",
-    "hit": null
+    "score": "2:2",
+    "hit": false
    }
   ],
   "odds": 3.35,
   "p": 0.2542,
   "stake": 30.0,
   "ev": -0.1484,
-  "status": "待结算",
+  "status": "未中",
   "payout": 0.0,
-  "settled": ""
+  "settled": "2026-12-06 11:25:14"
  },
  {
   "id": "M20261206-H1",
