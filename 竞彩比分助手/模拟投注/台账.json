@@ -3915,17 +3915,17 @@
     "odds": 7.0,
     "kickoff": "2026-12-09 04:00",
     "score_pred": "2-1",
-    "score": "",
-    "hit": null
+    "score": "2:1",
+    "hit": true
    }
   ],
   "odds": 7.0,
   "p": 0.1015,
   "stake": 20.0,
   "ev": -0.2895,
-  "status": "待结算",
-  "payout": 0.0,
-  "settled": ""
+  "status": "中",
+  "payout": 140.0,
+  "settled": "2026-12-09 11:18:41"
  },
  {
   "id": "M20261209-H1",
