@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-09 20:40:53",
+  "updated_at": "2026-12-10 02:11:56",
   "batches": [
     {
       "id": "26138-20261201154857-4697",
@@ -605,7 +605,7 @@
       "seed": "26141",
       "target_period": 26141,
       "target_date": "2026-12-09",
-      "status": "pending",
+      "status": "settled",
       "late": false,
       "tickets": [
         {
@@ -673,7 +673,126 @@
             7
           ]
         }
-      ]
+      ],
+      "settled": {
+        "period": 26141,
+        "date": "2026-12-09",
+        "main": [
+          1,
+          2,
+          6,
+          18,
+          34
+        ],
+        "sub": [
+          8,
+          11
+        ],
+        "first_prize": 10000000,
+        "second_prize": 143437,
+        "cost": 10,
+        "total": 0.0,
+        "wins": 0,
+        "best_rank": 0,
+        "estimated": false,
+        "prizes": [
+          {
+            "no": 1,
+            "main": [
+              8,
+              12,
+              19,
+              25,
+              35
+            ],
+            "sub": [
+              1,
+              4
+            ],
+            "main_hit": 0,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 2,
+            "main": [
+              2,
+              13,
+              14,
+              21,
+              26
+            ],
+            "sub": [
+              7,
+              9
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 3,
+            "main": [
+              6,
+              16,
+              21,
+              27,
+              29
+            ],
+            "sub": [
+              1,
+              3
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 4,
+            "main": [
+              6,
+              9,
+              10,
+              20,
+              35
+            ],
+            "sub": [
+              4,
+              11
+            ],
+            "main_hit": 1,
+            "sub_hit": 1,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 5,
+            "main": [
+              1,
+              5,
+              12,
+              24,
+              32
+            ],
+            "sub": [
+              5,
+              7
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          }
+        ]
+      }
     },
     {
       "id": "26142-20261209204053-dd13",
