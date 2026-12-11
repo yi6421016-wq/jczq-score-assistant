@@ -1,20 +1,20 @@
 {
- "generated_at": "2026-12-12 03:43:05",
- "n": 3,
+ "generated_at": "2026-12-12 06:48:38",
+ "n": 4,
  "sample_enough": false,
  "summary": {
-  "n": 3,
+  "n": 4,
   "sample_enough": false,
   "min_sample": 100,
-  "mean_clv": 0.00206,
+  "mean_clv": 0.001545,
   "median_clv": 0.0,
-  "positive_share": 0.3333,
-  "mean_drift": -0.0033,
+  "positive_share": 0.25,
+  "mean_drift": -0.0025,
   "by_play": {
    "胜平负": {
-    "n": 3,
-    "mean_clv": 0.00206,
-    "positive_share": 0.3333
+    "n": 4,
+    "mean_clv": 0.001545,
+    "positive_share": 0.25
    }
   }
  },
@@ -72,6 +72,24 @@
    "opened_at": "2026-11-30 09:00",
    "closed_at": "2026-11-30 22:22",
    "snapshots": 6
+  },
+  {
+   "bet_id": "M20261212-N1",
+   "day": "2026-12-12",
+   "no": "周六015",
+   "match": "曼彻斯特城-切尔西",
+   "play": "胜平负",
+   "pick": "主胜",
+   "line": null,
+   "bet_odds": 1.47,
+   "open_odds": 1.47,
+   "close_odds": 1.47,
+   "clv": 0.0,
+   "drift": 0.0,
+   "beat_close": false,
+   "opened_at": "2026-12-12 03:43",
+   "closed_at": "2026-12-12 06:48",
+   "snapshots": 2
   }
  ],
  "skipped": [
@@ -998,6 +1016,18 @@
   {
    "bet_id": "M20261211-N2",
    "no": "周五008",
+   "play": "总进球",
+   "reason": "暂不支持该玩法"
+  },
+  {
+   "bet_id": "M20261212-H1",
+   "no": "周六003",
+   "play": "比分",
+   "reason": "暂不支持该玩法"
+  },
+  {
+   "bet_id": "M20261212-N2",
+   "no": "周六007",
    "play": "总进球",
    "reason": "暂不支持该玩法"
   }
