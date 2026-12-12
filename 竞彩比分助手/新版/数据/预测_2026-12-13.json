@@ -1,7 +1,7 @@
 {
  "result": {
   "date": "2026-12-13",
-  "generated_at": "2026-12-13 02:21:10",
+  "generated_at": "2026-12-13 05:29:28",
   "cutoff": "2026-12-13 13:00",
   "train_rows": 13913,
   "ml_trained": true,
