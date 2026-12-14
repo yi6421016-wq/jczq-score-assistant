@@ -1,0 +1,15 @@
+{
+ "date": "2026-12-15",
+ "captured_at": "2026-12-15 04:05:21",
+ "source": "500.com",
+ "matches": [
+  {
+   "no": "周二001",
+   "single": true,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  }
+ ]
+}
