@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-15 19:42:07",
+  "updated_at": "2026-12-16 04:16:54",
   "batches": [
     {
       "id": "26138-20261201154855-ebd6",
@@ -1199,7 +1199,7 @@
       "seed": "26144",
       "target_period": 26144,
       "target_date": "2026-12-15",
-      "status": "pending",
+      "status": "settled",
       "late": false,
       "tickets": [
         {
@@ -1265,6 +1265,204 @@
           ],
           "sub": [
             7
+          ]
+        }
+      ],
+      "settled": {
+        "period": 26144,
+        "date": "2026-12-15",
+        "main": [
+          10,
+          13,
+          27,
+          30,
+          31,
+          32
+        ],
+        "sub": [
+          8
+        ],
+        "first_prize": 10000000,
+        "second_prize": 452034,
+        "cost": 10,
+        "total": 0.0,
+        "wins": 0,
+        "best_rank": 0,
+        "estimated": false,
+        "prizes": [
+          {
+            "no": 1,
+            "main": [
+              3,
+              10,
+              12,
+              18,
+              25,
+              31
+            ],
+            "sub": [
+              5
+            ],
+            "main_hit": 2,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 2,
+            "main": [
+              7,
+              11,
+              12,
+              20,
+              28,
+              29
+            ],
+            "sub": [
+              6
+            ],
+            "main_hit": 0,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 3,
+            "main": [
+              4,
+              9,
+              11,
+              14,
+              28,
+              31
+            ],
+            "sub": [
+              4
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 4,
+            "main": [
+              5,
+              10,
+              18,
+              22,
+              24,
+              25
+            ],
+            "sub": [
+              1
+            ],
+            "main_hit": 1,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          },
+          {
+            "no": 5,
+            "main": [
+              2,
+              9,
+              20,
+              22,
+              26,
+              29
+            ],
+            "sub": [
+              7
+            ],
+            "main_hit": 0,
+            "sub_hit": 0,
+            "rank": 0,
+            "amount": 0.0,
+            "note": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "26145-20261216041654-1968",
+      "fingerprint": "1968d4e4480ad5553f99ebad71737fa2ae95ce18",
+      "created_at": "2026-12-16 04:16:54",
+      "source": "云端自动",
+      "strategy": "balanced",
+      "seed": "26145",
+      "target_period": 26145,
+      "target_date": "2026-12-17",
+      "status": "pending",
+      "late": false,
+      "tickets": [
+        {
+          "main": [
+            4,
+            10,
+            21,
+            23,
+            25,
+            29
+          ],
+          "sub": [
+            7
+          ]
+        },
+        {
+          "main": [
+            7,
+            8,
+            10,
+            27,
+            29,
+            33
+          ],
+          "sub": [
+            12
+          ]
+        },
+        {
+          "main": [
+            1,
+            6,
+            14,
+            24,
+            25,
+            30
+          ],
+          "sub": [
+            16
+          ]
+        },
+        {
+          "main": [
+            3,
+            13,
+            16,
+            24,
+            26,
+            27
+          ],
+          "sub": [
+            9
+          ]
+        },
+        {
+          "main": [
+            3,
+            5,
+            11,
+            16,
+            28,
+            30
+          ],
+          "sub": [
+            2
           ]
         }
       ]
