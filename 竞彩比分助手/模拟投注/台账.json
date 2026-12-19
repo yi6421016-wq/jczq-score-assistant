@@ -4504,16 +4504,16 @@
     "odds": 3.5,
     "kickoff": "2026-12-19 16:40",
     "score_pred": "1-2",
-    "score": "",
-    "hit": null
+    "score": "0:0",
+    "hit": false
    }
   ],
   "odds": 3.5,
   "p": 0.2471,
   "stake": 30.0,
   "ev": -0.1352,
-  "status": "待结算",
+  "status": "未中",
   "payout": 0.0,
-  "settled": ""
+  "settled": "2026-12-19 19:43:51"
  }
 ]
