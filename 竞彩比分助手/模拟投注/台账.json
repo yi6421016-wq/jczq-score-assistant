@@ -4380,17 +4380,17 @@
     "odds": 6.25,
     "kickoff": "2026-12-19 04:00",
     "score_pred": "1-0",
-    "score": "",
-    "hit": null
+    "score": "2:0",
+    "hit": false
    }
   ],
   "odds": 6.25,
   "p": 0.1181,
   "stake": 20.0,
   "ev": -0.2619,
-  "status": "待结算",
+  "status": "未中",
   "payout": 0.0,
-  "settled": ""
+  "settled": "2026-12-19 11:27:34"
  },
  {
   "id": "M20261218-N2",
