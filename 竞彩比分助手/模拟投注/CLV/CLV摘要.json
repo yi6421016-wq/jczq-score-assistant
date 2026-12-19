@@ -1,19 +1,19 @@
 {
- "generated_at": "2026-12-19 19:28:06",
+ "generated_at": "2026-12-19 23:37:14",
  "n": 5,
  "sample_enough": false,
  "summary": {
   "n": 5,
   "sample_enough": false,
   "min_sample": 100,
-  "mean_clv": -0.008549,
+  "mean_clv": -0.013009,
   "median_clv": -0.007519,
   "positive_share": 0.2,
-  "mean_drift": 0.014,
+  "mean_drift": 0.022,
   "by_play": {
    "胜平负": {
     "n": 5,
-    "mean_clv": -0.008549,
+    "mean_clv": -0.013009,
     "positive_share": 0.2
    }
   }
@@ -101,13 +101,13 @@
    "line": null,
    "bet_odds": 1.63,
    "open_odds": 1.63,
-   "close_odds": 1.69,
-   "clv": -0.035502959,
-   "drift": 0.06,
+   "close_odds": 1.73,
+   "clv": -0.057803468,
+   "drift": 0.1,
    "beat_close": false,
    "opened_at": "2026-12-19 00:30",
-   "closed_at": "2026-12-19 19:28",
-   "snapshots": 3
+   "closed_at": "2026-12-19 23:37",
+   "snapshots": 4
   }
  ],
  "skipped": [
