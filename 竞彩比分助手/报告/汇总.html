@@ -118,15 +118,15 @@ h3.subh{font-size:15px;margin:22px 0 8px;color:#334155;font-weight:600}
 <body><div class="wrap">
 <header><div><h1>累计校准汇总</h1>
   <div class="sub">逐日核对胜平负、比分、总进球、半全场各一个答案；样本越多，命中率越接近模型给出的期望值</div></div>
-  <div class="stamp"><b>50 个比赛日</b><br>2026-12-20 10:45:03</div></header>
+  <div class="stamp"><b>51 个比赛日</b><br>2026-12-20 11:15:41</div></header>
 <div class="cards">
-  <div class="card"><span>累计已核对</span><b>565</b><em>场</em></div>
-  <div class="card"><span>胜平负命中</span><b>51.7%</b><em>292/565</em></div>
-  <div class="card"><span>比分命中</span><b>11.7%</b><em>66/565</em></div>
-  <div class="card"><span>总进球命中</span><b>24.2%</b><em>137/565</em></div>
-  <div class="card"><span>半全场命中</span><b>30.8%</b><em>174/565</em></div>
-  <div class="card"><span>比分矩阵 log / Brier</span><b>-3.092</b><em>0.9310</em></div>
-  <div class="card"><span>1X2 Brier</span><b>0.5965</b></div></div>
+  <div class="card"><span>累计已核对</span><b>577</b><em>场</em></div>
+  <div class="card"><span>胜平负命中</span><b>51.8%</b><em>299/577</em></div>
+  <div class="card"><span>比分命中</span><b>11.6%</b><em>67/577</em></div>
+  <div class="card"><span>总进球命中</span><b>24.1%</b><em>139/577</em></div>
+  <div class="card"><span>半全场命中</span><b>31.0%</b><em>179/577</em></div>
+  <div class="card"><span>比分矩阵 log / Brier</span><b>-3.085</b><em>0.9308</em></div>
+  <div class="card"><span>1X2 Brier</span><b>0.5960</b></div></div>
 <table><colgroup><col style="width:104px"><col style="width:50px"><col style="width:60px">
 <col style="width:88px"><col style="width:88px"><col style="width:88px"><col style="width:88px">
 <col style="width:86px"><col style="width:78px"><col style="width:140px"><col style="width:76px"></colgroup>
@@ -134,16 +134,26 @@ h3.subh{font-size:15px;margin:22px 0 8px;color:#334155;font-weight:600}
 <th>总进球</th><th>半全场</th><th>半全场 log</th><th>半全场 Brier</th>
 <th>比分矩阵 log / 均匀盲猜</th><th>1X2 Brier</th></tr></thead>
 <tbody><tr>
+  <td class="no"><a href="比分日报_2026-12-20.html">2026-12-20</a></td>
+  <td>15</td><td>0</td>
+  <td>0 <span class="badge">—</span></td>
+  <td>0 <span class="badge">—</span></td>
+  <td>0 <span class="badge">—</span></td>
+  <td>0 <span class="badge">—</span></td>
+  <td style="color:#94a3b8">—</td>
+  <td style="color:#94a3b8">—</td>
+  <td>— / -4.394</td>
+  <td>—</td></tr><tr>
   <td class="no"><a href="比分日报_2026-12-19.html">2026-12-19</a></td>
-  <td>19</td><td>7</td>
-  <td>2 <span class="badge">28.6%</span></td>
-  <td>0 <span class="badge">0.0%</span></td>
-  <td>2 <span class="badge">28.6%</span></td>
-  <td>1 <span class="badge">14.3%</span></td>
-  <td style="color:#15803d">-2.143</td>
-  <td style="color:#b45309">0.9204</td>
-  <td>-3.225 / -4.394</td>
-  <td>0.7819</td></tr><tr>
+  <td>19</td><td>19</td>
+  <td>9 <span class="badge">47.4%</span></td>
+  <td>1 <span class="badge">5.3%</span></td>
+  <td>4 <span class="badge">21.1%</span></td>
+  <td>6 <span class="badge">31.6%</span></td>
+  <td style="color:#15803d">-1.972</td>
+  <td style="color:#15803d">0.8279</td>
+  <td>-2.953 / -4.394</td>
+  <td>0.6486</td></tr><tr>
   <td class="no"><a href="比分日报_2026-12-18.html">2026-12-18</a></td>
   <td>8</td><td>8</td>
   <td>7 <span class="badge">87.5%</span></td>
@@ -644,7 +654,7 @@ h3.subh{font-size:15px;margin:22px 0 8px;color:#334155;font-weight:600}
 <col style="width:74px"><col style="width:80px"></colgroup>
 <thead><tr><th>玩法</th><th>已核对</th><th>答案命中</th><th>命中率</th><th>期望命中</th>
 <th>平均 log</th><th>盲猜 log</th><th>Brier</th><th>盲猜 Brier</th></tr></thead>
-<tbody><tr><td>胜平负</td><td>565</td><td>292</td><td>51.7%</td><td>313.67</td><td style="color:#15803d">-0.999</td><td>-1.099</td><td style="color:#15803d">0.5965</td><td>0.6667</td></tr><tr><td>比分</td><td>565</td><td>66</td><td>11.7%</td><td>66.13</td><td style="color:#15803d">-3.092</td><td>-4.394</td><td style="color:#15803d">0.9310</td><td>0.9877</td></tr><tr><td>总进球</td><td>565</td><td>137</td><td>24.2%</td><td>134.40</td><td style="color:#15803d">-1.897</td><td>-2.079</td><td style="color:#15803d">0.8329</td><td>0.8750</td></tr><tr><td>半全场</td><td>565</td><td>174</td><td>30.8%</td><td>189.00</td><td style="color:#15803d">-1.917</td><td>-2.197</td><td style="color:#15803d">0.8120</td><td>0.8889</td></tr></tbody></table>
+<tbody><tr><td>胜平负</td><td>577</td><td>299</td><td>51.8%</td><td>321.61</td><td style="color:#15803d">-0.998</td><td>-1.099</td><td style="color:#15803d">0.5960</td><td>0.6667</td></tr><tr><td>比分</td><td>577</td><td>67</td><td>11.6%</td><td>67.87</td><td style="color:#15803d">-3.085</td><td>-4.394</td><td style="color:#15803d">0.9308</td><td>0.9877</td></tr><tr><td>总进球</td><td>577</td><td>139</td><td>24.1%</td><td>137.19</td><td style="color:#15803d">-1.891</td><td>-2.079</td><td style="color:#15803d">0.8314</td><td>0.8750</td></tr><tr><td>半全场</td><td>577</td><td>179</td><td>31.0%</td><td>193.17</td><td style="color:#15803d">-1.916</td><td>-2.197</td><td style="color:#15803d">0.8112</td><td>0.8889</td></tr></tbody></table>
 <footer>
 <b>怎么看：</b>每天每场四个玩法各只有一个答案，页面按“答案＝实际”逐场记中或记错；表里的命中率就是真按这些答案出票的命中率，不存在 Top3、Top5 这种覆盖口径。<br>
 <b>模型：</b>四个答案都来自同一个最优模型——DC 修正矩阵、纯泊松矩阵、市场比分盘、市场总进球盘按历史权重合成的那张共识矩阵；胜平负、比分、总进球、半全场只是从同一张矩阵换算出来的四种读法。逐模型的技术对照只在“走步回测”页保留，日常页面不再并列展示。<br>
