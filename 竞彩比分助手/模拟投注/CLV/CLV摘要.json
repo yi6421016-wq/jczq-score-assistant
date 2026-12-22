@@ -1,20 +1,20 @@
 {
- "generated_at": "2026-12-21 22:05:58",
- "n": 5,
+ "generated_at": "2026-12-22 18:21:19",
+ "n": 6,
  "sample_enough": false,
  "summary": {
-  "n": 5,
+  "n": 6,
   "sample_enough": false,
   "min_sample": 100,
-  "mean_clv": -0.013009,
-  "median_clv": -0.007519,
-  "positive_share": 0.2,
-  "mean_drift": 0.022,
+  "mean_clv": -0.019021,
+  "median_clv": -0.010471,
+  "positive_share": 0.1667,
+  "mean_drift": 0.0183,
   "by_play": {
    "胜平负": {
-    "n": 5,
-    "mean_clv": -0.013009,
-    "positive_share": 0.2
+    "n": 6,
+    "mean_clv": -0.019021,
+    "positive_share": 0.1667
    }
   }
  },
@@ -108,6 +108,24 @@
    "opened_at": "2026-12-19 00:30",
    "closed_at": "2026-12-19 23:37",
    "snapshots": 4
+  },
+  {
+   "bet_id": "M20261222-N1",
+   "day": "2026-12-22",
+   "no": "周二002",
+   "match": "国际米兰-拉齐奥",
+   "play": "胜平负",
+   "pick": "主胜",
+   "line": null,
+   "bet_odds": 1.55,
+   "open_odds": 1.63,
+   "close_odds": 1.63,
+   "clv": -0.049079755,
+   "drift": 0.0,
+   "beat_close": false,
+   "opened_at": "2026-12-22 18:21",
+   "closed_at": "2026-12-22 18:21",
+   "snapshots": 1
   }
  ],
  "skipped": [
@@ -1143,6 +1161,18 @@
    "bet_id": "M20261221-N2",
    "no": "周一004",
    "play": "总进球",
+   "reason": "暂不支持该玩法"
+  },
+  {
+   "bet_id": "M20261222-H1",
+   "no": "周二001",
+   "play": "比分",
+   "reason": "暂不支持该玩法"
+  },
+  {
+   "bet_id": "M20261222-H2",
+   "no": "周二001",
+   "play": "半全场",
    "reason": "暂不支持该玩法"
   }
  ],
