@@ -72,12 +72,7 @@ runs:
           fi
         fi
 
-    - name: 打包站点
-      if: ${{ !cancelled() }}
-      uses: actions/upload-pages-artifact@v3
-      with:
-        path: 竞彩比分助手/手机版/site
-
-    - name: 发布到 Pages
-      if: ${{ !cancelled() }}
-      uses: actions/deploy-pages@v4
+    # 站点只在本机加密后发 Qoder Sites；Pages 是公开仓库页，明文 data.json 会裸奔，
+    # 12-25 实测 https://yi6421016-wq.github.io/jczq-score-assistant/data.json = 200/177KB，
+    # 所以这里不再上传/发布 Pages（site/ 本就在 .gitignore 内，公网版本由本机
+    # 构建公网版.mjs 加密后经 Qoder Sites 发布）。
