@@ -148,6 +148,8 @@ def build_pool(day, refresh=True, cutoff=None):
     else:
         data = J.load_day(day)
         if not data:
+            if J.is_no_sale(day):
+                return [], "今天无比赛（500.com 该日没有开售场次）"
             raise RuntimeError("%s 没有数据，先跑一次 --daily" % day)
         pool = data["matches"]
         source = "封存数据 %s" % str(data.get("sealed_at", ""))[:16]
@@ -160,6 +162,13 @@ def build_pool(day, refresh=True, cutoff=None):
             and parse_kick(m.get("kickoff", "")) > cutoff]
     pool.sort(key=lambda m: m.get("kickoff", ""))
     return pool, source
+
+
+def no_bet_reason(day, source):
+    """空仓原因分两类：整天没开售场次，和有比赛但凑不出合格票。"""
+    if (source or "").startswith("今天无比赛"):
+        return "今天无比赛：%s 没有开售场次，不出票" % day
+    return "%s 没有具备单关资格的可投场次，今天不出票" % day
 
 
 def best_ticket(spec, pool, used, min_edge=0.0, diag=None):
@@ -302,7 +311,7 @@ def cmd_plan(args):
     else:
         pool, source = build_pool(day, refresh=not args.no_refresh)
     if not pool:
-        reason = "%s 没有具备单关资格的可投场次，今天不出票" % day
+        reason = no_bet_reason(day, source)
         log(reason)
         write_plan(day, source, [], status="no_bet", reason=reason)
         cmd_report(argparse.Namespace(quiet=True))

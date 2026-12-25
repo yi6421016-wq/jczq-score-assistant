@@ -35,6 +35,10 @@ runs:
       run: bash 云端流水线.sh "${{ inputs.mode }}"
 
     - name: 回写状态
+      # 执行任务非零退出也要回写：空档日（当天无开售场次）会走"登记空档"分支，
+      # 兑奖结果和重建好的手机版数据全在这一步，跳过就等于把当天劳动扔掉
+      # （12-23~12-25 连续三天云端算出兑奖却没落库，就是这么丢的）。
+      if: ${{ !cancelled() }}
       shell: bash
       run: |
         git config user.name "竞彩机器人"
@@ -69,9 +73,11 @@ runs:
         fi
 
     - name: 打包站点
+      if: ${{ !cancelled() }}
       uses: actions/upload-pages-artifact@v3
       with:
         path: 竞彩比分助手/手机版/site
 
     - name: 发布到 Pages
+      if: ${{ !cancelled() }}
       uses: actions/deploy-pages@v4

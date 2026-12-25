@@ -176,6 +176,7 @@
   .kpi b{display:block;font-size:20px;font-weight:800;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
   .kpi span{display:block;font-size:10px;color:var(--dim);margin-top:2px}
   .kpi.pos b{color:var(--pos)} .kpi.neg b{color:var(--neg)} .kpi.warn b{color:var(--warn)}
+  .kpi.none b{color:var(--sub);font-size:16px}
   .kpi.hero{grid-column:span 2;background:linear-gradient(135deg,#0C5C46,#0F8A64);border:0;color:#fff}
   .kpi.hero em,.kpi.hero span{color:rgba(255,255,255,.75)}
   .kpi.hero b{color:#fff;font-size:27px}
@@ -578,6 +579,13 @@ function viewSim(){
   const st = S.stats || {};
   const todayBets = S.ledger.filter(b => b.day === S.today);
   const todayStake = todayBets.reduce((a, b) => a + (b.stake || 0), 0);
+  const noSale = S.no_sale || null;
+  const realToday = S.real_today || S.today;
+  const noSaleTitle = `${week(realToday)}（${shortDay(realToday)}）无开售场次`;
+  const todayKpiValue = noSale ? "今天无比赛" : todayBets.length + " 注";
+  const todayKpiSub = noSale
+    ? `${noSaleTitle} · 最近比赛日 ${shortDay(S.today)} ${todayBets.length} 注`
+    : `¥${money(todayStake)}${todayBets.length ? "" : " · 未生成"}`;
   const heroCls = st.profit >= 0 ? "" : "";
   const groups = [];
   for (const b of S.ledger){
@@ -616,11 +624,12 @@ function viewSim(){
         <span>${st.settled_n || 0} 注 · 投入 ¥${money(st.stake)} · 返还 ¥${money(st.payout)}</span></div>
       <div class="kpi"><em>命中率</em><b>${pct(st.hit_rate, 0)}</b><span>${st.hits || 0} 中 / ${st.settled_n || 0} 注</span></div>
       <div class="kpi"><em>待结算</em><b class="x">${st.pending_n || 0} 注</b><span>本金 ¥${money(st.pending_stake)}${st.unopened_n ? ` · 未开 ${st.unopened_n} 注` : ""}</span></div>
-      <div class="kpi"><em>今日方案</em><b>${todayBets.length} 注</b><span>¥${money(todayStake)}${todayBets.length ? "" : " · 未生成"}</span></div>
+      <div class="kpi"><em>今日方案</em><b class="${noSale ? "none" : ""}">${todayKpiValue}</b><span>${todayKpiSub}</span></div>
       <div class="kpi"><em>结算返还</em><b>¥${money(st.payout)}</b><span>含中奖返还</span></div>
     </div>
-    <div class="section-title"><h2>今日方案</h2><span>${S.today}</span></div>
+    <div class="section-title"><h2>${noSale ? "今天无比赛" : "今日方案"}</h2><span>${noSale ? `${week(realToday)} · 下面为最近比赛日 ${shortDay(S.today)}` : S.today}</span></div>
     ${autoHtml}
+    ${noSale ? `<div class="empty"><b>今天无比赛</b>${esc(noSale.date)} ${noSaleTitle}${noSale.listed ? `（页面在售 ${noSale.listed} 场，均为之后档期）` : ""}；已登记空档，不是抓取失败。</div>` : ""}
     ${todayBets.length ? todayBets.map(ticketCard).join("") :
       `<div class="empty"><b>今天还没有方案</b>每天自动出票，通常 11:45 前生成。</div>`}
     <div class="section-title"><h2>历史注单</h2><span>不含今日 · 按天折叠</span></div>

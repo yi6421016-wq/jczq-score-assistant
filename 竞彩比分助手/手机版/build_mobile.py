@@ -391,6 +391,12 @@ def write_atomic(path: Path, text: str):
     os.replace(tmp, path)
 
 
+def no_sale_record(day):
+    """读 jczq_app 登记的空档记录；没有记录就返回 None，不拿"今天没数据"当"今天没比赛"。"""
+    p = DATA_DIR / "空档" / ("%s.json" % day)
+    return read_json(p, None) if p.exists() else None
+
+
 def build(quiet: bool = False) -> dict:
     SITE.mkdir(parents=True, exist_ok=True)
     days = load_days()
@@ -401,10 +407,13 @@ def build(quiet: bool = False) -> dict:
     radar = load_radar()
     lottery = load_lottery()
     backtest = load_backtest()
-    today = days[0]["day"] if days else datetime.now().strftime("%Y-%m-%d")
+    real_today = datetime.now().strftime("%Y-%m-%d")
+    today = days[0]["day"] if days else real_today
     data = {
         "generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "today": today,
+        "real_today": real_today,
+        "no_sale": no_sale_record(real_today),
         "days": days,
         "ledger": ledger,
         "auto": auto,
@@ -452,6 +461,8 @@ def build(quiet: bool = False) -> dict:
     result = {
         "ok": True,
         "today": today,
+        "real_today": real_today,
+        "no_sale": bool(data["no_sale"]),
         "days": len(days),
         "matches": sum(len(d["matches"]) for d in days),
         "bets": len(ledger),

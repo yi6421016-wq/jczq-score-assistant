@@ -491,6 +491,43 @@ def card_day(day):
     return WD[dt.date.fromisoformat(day).weekday()]
 
 
+EMPTY_MARK = "暂无赛事信息"
+
+
+class NoSaleDay(RuntimeError):
+    """该比赛日 500.com 上确实没有开售场次（周中空档），不是抓取或解析故障。"""
+
+    def __init__(self, msg, day="", listed=0):
+        RuntimeError.__init__(self, msg)
+        self.day = day
+        self.listed = listed
+
+
+def no_sale_dir():
+    return DATA_DIR / "空档"
+
+
+def mark_no_sale(day, listed=0):
+    """只记"这天没比赛"，不碰封存数据，供出票与手机版页面判定用。"""
+    d = no_sale_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    (d / ("%s.json" % day)).write_text(json.dumps(
+        {"date": day, "listed": int(listed or 0), "at": now_str()},
+        ensure_ascii=False), encoding="utf-8")
+
+
+def no_sale_of(day):
+    p = no_sale_dir() / ("%s.json" % day)
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    except Exception:
+        return None
+
+
+def is_no_sale(day):
+    return no_sale_of(day) is not None
+
+
 def fetch_day(day, quiet=False, attempts=4, wait=5):
     """抓某一天的赛程。
 
@@ -519,6 +556,9 @@ def fetch_day(day, quiet=False, attempts=4, wait=5):
             if not quiet:
                 log("第 %d/%d 次：%d 字节，解析 %d 场" % (i + 1, attempts, len(page), len(rows)))
             if not rows:
+                if EMPTY_MARK in page:
+                    raise NoSaleDay("%s 没有开售场次（页面明示暂无赛事信息）"
+                                    % card_day(day), day=day, listed=0)
                 last_err = RuntimeError(
                     "页面 %d 字节但没有比赛行（站点可能在切换销售列表）" % len(page))
             else:
@@ -565,11 +605,11 @@ def fetch_day(day, quiet=False, attempts=4, wait=5):
                         got = sum(1 for r in same if r.get("jq_odds"))
                         log("总进球赔率：%d/%d 场" % (got, len(same)))
                     return same
-                last_err = RuntimeError(
-                    "页面已列出 %d 场，但还没有%s的比赛（可能尚未开售）"
-                    % (len(rows), card_day(day)))
+                msg = ("页面已列出 %d 场，但还没有%s的比赛（可能尚未开售）"
+                       % (len(rows), card_day(day)))
                 if not quiet:
-                    log(last_err.args[0])
+                    log(msg)
+                raise NoSaleDay(msg, day=day, listed=len(rows))
         if i < attempts - 1:
             time.sleep(wait * (i + 1))
     raise last_err or RuntimeError("未解析到比赛（页面结构可能变化）")
@@ -3234,6 +3274,14 @@ def daily(day=None, do_open=False):
         try:
             data = ensure_day(day)
             break
+        except NoSaleDay as e:
+            mark_no_sale(day, listed=getattr(e, "listed", 0))
+            ds = refresh_results(10)
+            if PARLAY_FILE.exists() and settle_parlays():
+                render_parlays()
+            p = write_reports(day)
+            log("今天无比赛：%s；已登记空档，日报改用最近比赛日（核对 %d 个）" % (e, len(ds)))
+            return None
         except Exception as e:
             if attempt == 0:
                 log("抓取失败：%s；90 秒后自动重试（11:00 前后站点会切换销售列表）" % e)
