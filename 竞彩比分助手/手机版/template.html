@@ -627,7 +627,7 @@ function viewSim(){
       <div class="kpi"><em>今日方案</em><b class="${noSale ? "none" : ""}">${todayKpiValue}</b><span>${todayKpiSub}</span></div>
       <div class="kpi"><em>结算返还</em><b>¥${money(st.payout)}</b><span>含中奖返还</span></div>
     </div>
-    <div class="section-title"><h2>${noSale ? "今天无比赛" : "今日方案"}</h2><span>${noSale ? `${week(realToday)} · 下面为最近比赛日 ${shortDay(S.today)}` : S.today}</span></div>
+    <div class="section-title"><h2>${noSale ? "今天无比赛" : "今日方案"}</h2><span>${noSale ? `${week(realToday)}无开售 · ${shortDay(S.today)}方案` : S.today}</span></div>
     ${autoHtml}
     ${noSale ? `<div class="empty"><b>今天无比赛</b>${esc(noSale.date)} ${noSaleTitle}${noSale.listed ? `（页面在售 ${noSale.listed} 场，均为之后档期）` : ""}；已登记空档，不是抓取失败。</div>` : ""}
     ${todayBets.length ? todayBets.map(ticketCard).join("") :

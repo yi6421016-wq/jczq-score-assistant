@@ -96,6 +96,7 @@ class TicketSelectionTests(unittest.TestCase):
                 patch.object(simbank, "HTML", Path(tmp) / "战绩.html"), \
                 patch.object(simbank, "CSV_OUT", Path(tmp) / "明细.csv"), \
                 patch.object(simbank, "STATUS", Path(tmp) / "状态.json"), \
+                patch.object(simbank, "SIM", Path(tmp)), \
                 patch.object(simbank, "load_ledger", return_value=[bet]):
             simbank.cmd_report(argparse.Namespace(quiet=True))
             html = (Path(tmp) / "战绩.html").read_text(encoding="utf-8")
@@ -121,6 +122,7 @@ class TicketSelectionTests(unittest.TestCase):
                 patch.object(simbank, "HTML", Path(tmp) / "战绩.html"), \
                 patch.object(simbank, "CSV_OUT", Path(tmp) / "明细.csv"), \
                 patch.object(simbank, "STATUS", Path(tmp) / "状态.json"), \
+                patch.object(simbank, "SIM", Path(tmp)), \
                 patch.object(simbank, "load_ledger", return_value=[pending, voided]):
             simbank.cmd_report(argparse.Namespace(quiet=True))
             html = (Path(tmp) / "战绩.html").read_text(encoding="utf-8")

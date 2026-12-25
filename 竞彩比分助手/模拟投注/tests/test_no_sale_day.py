@@ -91,6 +91,20 @@ class NoSaleMarkerTests(unittest.TestCase):
                 self.assertEqual(rec["listed"], 13)
                 self.assertFalse(J.is_no_sale("2026-12-24"))
 
+    def test_no_sale_day_without_any_history_still_survives(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "数据"
+            with patch.object(J, "DATA_DIR", data), \
+                    patch.object(J, "prepare_model", lambda: None), \
+                    patch.object(J, "ensure_day",
+                                 side_effect=J.NoSaleDay("页面已列出 13 场，但还没有周五的比赛")), \
+                    patch.object(J, "refresh_results", lambda n: []), \
+                    patch.object(J, "settle_parlays", lambda: False), \
+                    patch.object(J, "write_reports",
+                                 side_effect=RuntimeError("还没有任何记录")):
+                self.assertIsNone(J.daily("2026-12-25"))
+                self.assertTrue(J.is_no_sale("2026-12-25"))
+
     def test_daily_survives_a_no_sale_day(self):
         reports = []
         with tempfile.TemporaryDirectory() as tmp:

@@ -3276,11 +3276,15 @@ def daily(day=None, do_open=False):
             break
         except NoSaleDay as e:
             mark_no_sale(day, listed=getattr(e, "listed", 0))
-            ds = refresh_results(10)
-            if PARLAY_FILE.exists() and settle_parlays():
-                render_parlays()
-            p = write_reports(day)
-            log("今天无比赛：%s；已登记空档，日报改用最近比赛日（核对 %d 个）" % (e, len(ds)))
+            log("今天无比赛：%s；已登记空档" % e)
+            try:
+                ds = refresh_results(10)
+                if PARLAY_FILE.exists() and settle_parlays():
+                    render_parlays()
+                write_reports(day)
+                log("日报改用最近比赛日（核对 %d 个）" % len(ds))
+            except Exception as r:
+                log("空档日补做未完成：%s（本机还没有任何封存数据时属正常）" % r)
             return None
         except Exception as e:
             if attempt == 0:
