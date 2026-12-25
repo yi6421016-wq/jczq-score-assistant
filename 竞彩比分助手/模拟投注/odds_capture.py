@@ -18,6 +18,9 @@ OUZHI_LIMIT = 20
 
 def capture_snapshot(day, fetcher=fetch_day, path=DEFAULT_PATH, captured_at=None,
                      ouzhi_fetcher=None, ouzhi_limit=OUZHI_LIMIT):
+    import jczq_app as J
+    if J.is_no_sale(day):
+        return 0
     matches = fetcher(day)
     if ouzhi_fetcher:
         used = failures = 0

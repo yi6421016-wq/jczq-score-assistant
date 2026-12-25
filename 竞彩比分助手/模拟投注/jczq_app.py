@@ -128,6 +128,11 @@ def pro_config():
 
 
 def pro_run(*args, timeout=1800):
+    argv = [str(a) for a in args]
+    day = argv[argv.index("--date") + 1] if "--date" in argv else None
+    if day and is_no_sale(day):
+        log("今天无比赛：%s 没有开售场次，最优模型版跳过" % day)
+        return ""
     py, code = pro_config()
     cmd = [str(py), "-m", "jczq_pro", *[str(a) for a in args]]
     log("最优模型：%s" % " ".join(cmd[2:]))
@@ -6045,6 +6050,11 @@ def main(argv):
         else:
             print(__doc__)
             return 2
+    except NoSaleDay as e:
+        day = getattr(e, "day", "") or today_str()
+        mark_no_sale(day, listed=getattr(e, "listed", 0))
+        log("今天无比赛：%s；已登记空档" % e)
+        return 0
     except Exception as e:
         log("失败：%s" % e)
         for line in traceback.format_exc().splitlines()[-4:]:

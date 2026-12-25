@@ -49,12 +49,34 @@ def build_plan(prediction, bankroll=1000.0, min_edge=0.05,
     }
 
 
+def no_sale_plan(day, bankroll=1000.0, min_edge=0.05,
+                 daily_limit=50.0, max_ticket=10.0):
+    return {
+        "date": day,
+        "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "mode": "shadow",
+        "bankroll": bankroll,
+        "min_edge": min_edge,
+        "daily_limit": daily_limit,
+        "max_ticket": max_ticket,
+        "status": "no_bet",
+        "bets": [],
+        "total_stake": 0.0,
+        "reason": "今天无比赛：%s 没有开售场次，影子计划不出建议" % day,
+        "note": "仅影子计划；未写入台账、未涉及真实资金。",
+    }
+
+
 def run_shadow(day, output_dir=None, predictor=predict_day, **kwargs):
-    prediction = predictor(day)
-    eligibility = kwargs.pop("eligibility", None)
-    if eligibility is None:
-        eligibility = load_eligibility(day)
-    plan = build_plan(prediction, eligibility=eligibility, **kwargs)
+    import jczq_app as J
+    if J.is_no_sale(day):
+        plan = no_sale_plan(day, **{k: v for k, v in kwargs.items() if k != "eligibility"})
+    else:
+        prediction = predictor(day)
+        eligibility = kwargs.pop("eligibility", None)
+        if eligibility is None:
+            eligibility = load_eligibility(day)
+        plan = build_plan(prediction, eligibility=eligibility, **kwargs)
     output_dir = Path(output_dir) if output_dir else SIM_DIR / "A计划影子"
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / f"{day}.json"

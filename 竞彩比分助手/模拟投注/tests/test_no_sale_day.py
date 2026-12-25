@@ -146,6 +146,65 @@ class SimbankNoSaleTests(unittest.TestCase):
             self._pool(no_sale=False, sealed=None)
 
 
+
+class CliNoSaleTests(unittest.TestCase):
+    def test_cli_exit_is_zero_when_no_sale_escapes_a_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "数据"
+            with patch.object(J, "DATA_DIR", data), \
+                    patch.object(J, "LOG_FILE", Path(tmp) / "运行日志.txt"), \
+                    patch.object(J, "prepare_model", lambda: None), \
+                    patch.object(J, "ensure_day",
+                                 side_effect=J.NoSaleDay("周五没有开售场次",
+                                                         day="2026-12-25", listed=13)):
+                rc = J.main(["jczq_app", "--fetch", "2026-12-25"])
+            self.assertEqual(rc, 0)
+            self.assertTrue(J.is_no_sale("2026-12-25"))
+
+    def test_fetch_still_reports_a_real_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(J, "DATA_DIR", Path(tmp) / "数据"), \
+                    patch.object(J, "LOG_FILE", Path(tmp) / "运行日志.txt"), \
+                    patch.object(J, "prepare_model", lambda: None), \
+                    patch.object(J, "ensure_day", side_effect=RuntimeError("连接被重置")):
+                rc = J.main(["jczq_app", "--fetch", "2026-12-25"])
+        self.assertEqual(rc, 1)
+
+
+class ProBridgeNoSaleTests(unittest.TestCase):
+    """最优模型版有独立抓取，空档日也得跟着闭嘴，否则整条流水线红给运维看。"""
+
+    def _run(self, no_sale, day="2026-12-25"):
+        import subprocess as sp
+
+        seen = []
+
+        def fake_run(cmd, *a, **kw):
+            seen.append(cmd)
+            return sp.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(J, "DATA_DIR", Path(tmp) / "数据"), \
+                patch.object(J, "LOG_FILE", Path(tmp) / "运行日志.txt"), \
+                patch.object(J, "pro_config",
+                             lambda: (Path(tmp), Path(tmp))), \
+                patch.object(J.subprocess, "run", fake_run):
+            if no_sale:
+                J.mark_no_sale(day, listed=13)
+            out = J.pro_run("daily", "--date", day)
+        return seen, out
+
+    def test_no_sale_day_skips_the_pro_stage(self):
+        seen, out = self._run(no_sale=True)
+        self.assertEqual(seen, [])
+        self.assertEqual(out, "")
+
+    def test_real_match_day_still_runs_the_pro_stage(self):
+        seen, out = self._run(no_sale=False)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("ok", out)
+
+
 class NoBetReasonTests(unittest.TestCase):
     def test_no_sale_day_is_reported_as_no_matches(self):
         reason = simbank.no_bet_reason("2026-12-25", "今天无比赛（500.com 该日没有开售场次）")

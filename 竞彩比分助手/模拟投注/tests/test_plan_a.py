@@ -3,10 +3,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
+import jczq_app as J
 from plan_a import build_plan, run_shadow
 
 
@@ -51,6 +53,24 @@ class PlanATests(unittest.TestCase):
         self.assertEqual(plan["mode"], "shadow")
         self.assertEqual(plan["status"], "no_bet")
         self.assertEqual(path.name, "2026-11-01.json")
+
+
+    def test_no_sale_day_writes_shadow_plan_without_predicting(self):
+        def boom(day):
+            raise AssertionError("空档日不该再抓一次 500.com")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "数据"
+            with patch.object(J, "DATA_DIR", data):
+                J.mark_no_sale("2026-12-25", listed=13)
+                path = run_shadow("2026-12-25", output_dir=Path(tmp) / "影子",
+                                  predictor=boom)
+            plan = json.loads(path.read_text(encoding="utf-8"))
+
+        self.assertEqual(plan["status"], "no_bet")
+        self.assertEqual(plan["mode"], "shadow")
+        self.assertEqual(plan["bets"], [])
+        self.assertIn("今天无比赛", plan["reason"])
 
 
 if __name__ == "__main__":
