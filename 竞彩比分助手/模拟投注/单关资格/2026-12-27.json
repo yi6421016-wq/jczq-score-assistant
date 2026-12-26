@@ -1,0 +1,55 @@
+{
+ "date": "2026-12-27",
+ "captured_at": "2026-12-27 00:52:28",
+ "source": "500.com",
+ "matches": [
+  {
+   "no": "周日001",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周日002",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周日003",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周日004",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周日005",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周日006",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  }
+ ]
+}
