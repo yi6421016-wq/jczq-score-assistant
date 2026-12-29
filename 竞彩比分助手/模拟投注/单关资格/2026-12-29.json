@@ -1,10 +1,130 @@
 {
  "date": "2026-12-29",
- "captured_at": "2026-12-29 05:31:17",
+ "captured_at": "2026-12-29 11:17:17",
  "source": "500.com",
  "matches": [
   {
    "no": "周二001",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二002",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二003",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二004",
+   "single": true,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二005",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二006",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二007",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二008",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二009",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二010",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二011",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二012",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二013",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二014",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二015",
+   "single": false,
+   "hc_single": false,
+   "bf_single": true,
+   "jq_single": true,
+   "bq_single": true
+  },
+  {
+   "no": "周二016",
    "single": false,
    "hc_single": false,
    "bf_single": true,
