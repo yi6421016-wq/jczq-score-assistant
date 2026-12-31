@@ -5124,16 +5124,16 @@
     "odds": 6.8,
     "kickoff": "2026-12-31 16:00",
     "score_pred": "1-2",
-    "score": "",
-    "hit": null
+    "score": "2:5",
+    "hit": false
    }
   ],
   "odds": 6.8,
   "p": 0.1059,
   "stake": 20.0,
   "ev": -0.2799,
-  "status": "待结算",
+  "status": "未中",
   "payout": 0.0,
-  "settled": ""
+  "settled": "2026-12-31 19:39:39"
  }
 ]
