@@ -5155,17 +5155,17 @@
     "odds": 6.0,
     "kickoff": "2027-01-02 04:00",
     "score_pred": "1-0",
-    "score": "",
-    "hit": null
+    "score": "3:1",
+    "hit": false
    }
   ],
   "odds": 6.0,
   "p": 0.1259,
   "stake": 20.0,
   "ev": -0.2446,
-  "status": "待结算",
+  "status": "未中",
   "payout": 0.0,
-  "settled": ""
+  "settled": "2027-01-02 12:33:21"
  },
  {
   "id": "M20270101-N2",
@@ -5186,17 +5186,17 @@
     "odds": 3.1,
     "kickoff": "2027-01-01 23:00",
     "score_pred": "1-0",
-    "score": "",
-    "hit": null
+    "score": "1:0",
+    "hit": false
    }
   ],
   "odds": 3.1,
   "p": 0.277,
   "stake": 30.0,
   "ev": -0.1413,
-  "status": "待结算",
+  "status": "未中",
   "payout": 0.0,
-  "settled": ""
+  "settled": "2027-01-02 12:33:21"
  },
  {
   "id": "M20270102-H1",
