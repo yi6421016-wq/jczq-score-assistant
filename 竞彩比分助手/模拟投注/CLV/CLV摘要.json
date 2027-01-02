@@ -1,20 +1,20 @@
 {
- "generated_at": "2027-01-02 02:30:04",
- "n": 6,
+ "generated_at": "2027-01-02 11:52:06",
+ "n": 7,
  "sample_enough": false,
  "summary": {
-  "n": 6,
+  "n": 7,
   "sample_enough": false,
   "min_sample": 100,
-  "mean_clv": -0.023738,
-  "median_clv": -0.010471,
-  "positive_share": 0.1667,
-  "mean_drift": 0.0267,
+  "mean_clv": -0.022929,
+  "median_clv": -0.013423,
+  "positive_share": 0.1429,
+  "mean_drift": 0.0271,
   "by_play": {
    "胜平负": {
-    "n": 6,
-    "mean_clv": -0.023738,
-    "positive_share": 0.1667
+    "n": 7,
+    "mean_clv": -0.022929,
+    "positive_share": 0.1429
    }
   }
  },
@@ -125,6 +125,24 @@
    "beat_close": false,
    "opened_at": "2026-12-22 18:21",
    "closed_at": "2026-12-22 21:24",
+   "snapshots": 2
+  },
+  {
+   "bet_id": "M20270102-N1",
+   "day": "2027-01-02",
+   "no": "周六001",
+   "match": "悉尼FC-布里斯班狮吼",
+   "play": "胜平负",
+   "pick": "主胜",
+   "line": null,
+   "bet_odds": 1.63,
+   "open_odds": 1.63,
+   "close_odds": 1.66,
+   "clv": -0.018072289,
+   "drift": 0.03,
+   "beat_close": false,
+   "opened_at": "2027-01-02 02:30",
+   "closed_at": "2027-01-02 11:52",
    "snapshots": 2
   }
  ],
@@ -1256,6 +1274,18 @@
   {
    "bet_id": "M20270101-N2",
    "no": "周五005",
+   "play": "总进球",
+   "reason": "暂不支持该玩法"
+  },
+  {
+   "bet_id": "M20270102-H1",
+   "no": "周六020",
+   "play": "比分",
+   "reason": "暂不支持该玩法"
+  },
+  {
+   "bet_id": "M20270102-N2",
+   "no": "周六002",
    "play": "总进球",
    "reason": "暂不支持该玩法"
   }
