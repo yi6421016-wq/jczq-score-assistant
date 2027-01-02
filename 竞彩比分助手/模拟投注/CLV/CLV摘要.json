@@ -1,19 +1,19 @@
 {
- "generated_at": "2027-01-02 11:52:06",
+ "generated_at": "2027-01-02 14:22:34",
  "n": 7,
  "sample_enough": false,
  "summary": {
   "n": 7,
   "sample_enough": false,
   "min_sample": 100,
-  "mean_clv": -0.022929,
-  "median_clv": -0.013423,
+  "mean_clv": -0.021218,
+  "median_clv": -0.007519,
   "positive_share": 0.1429,
-  "mean_drift": 0.0271,
+  "mean_drift": 0.0243,
   "by_play": {
    "胜平负": {
     "n": 7,
-    "mean_clv": -0.022929,
+    "mean_clv": -0.021218,
     "positive_share": 0.1429
    }
   }
@@ -137,13 +137,13 @@
    "line": null,
    "bet_odds": 1.63,
    "open_odds": 1.63,
-   "close_odds": 1.66,
-   "clv": -0.018072289,
-   "drift": 0.03,
+   "close_odds": 1.64,
+   "clv": -0.006097561,
+   "drift": 0.01,
    "beat_close": false,
    "opened_at": "2027-01-02 02:30",
-   "closed_at": "2027-01-02 11:52",
-   "snapshots": 2
+   "closed_at": "2027-01-02 14:22",
+   "snapshots": 3
   }
  ],
  "skipped": [
